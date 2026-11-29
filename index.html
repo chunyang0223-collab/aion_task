@@ -4201,7 +4201,7 @@ body.guest-mode .page .fetch-pill {
   user-select: none;
 }
 
-/* 레벨 입력 (1~50) — 드롭다운이 재렌더 때 닫히는 문제로 텍스트 입력으로 전환 */
+/* 레벨 입력 (1~55) — 드롭다운이 재렌더 때 닫히는 문제로 텍스트 입력으로 전환 */
 .lv-input {
   font-family: 'Gowun Dodum', sans-serif;
   font-size: 0.8rem;
@@ -12272,8 +12272,8 @@ async function saveNumInput(charId, field, newVal) {
 
 // ── DB ACTIONS ──
 // ── 캐릭터 레벨 (작업본35) ──
-// characters.level : 1~50, 기본 1. 컬럼 추가 전(마이그레이션 미실행) 행도 1로 읽는다.
-const CHAR_LEVEL_MAX = 50;
+// characters.level : 1~55, 기본 1. 컬럼 추가 전(마이그레이션 미실행) 행도 1로 읽는다.
+const CHAR_LEVEL_MAX = 55;
 
 function getCharLevel(char) {
   const n = parseInt(char && char.level, 10);
@@ -12281,7 +12281,7 @@ function getCharLevel(char) {
   return Math.min(CHAR_LEVEL_MAX, Math.max(1, n));
 }
 
-// 1~50 직접 입력.
+// 1~55 직접 입력.
 //   드롭다운은 backupSync(5초)·realtime 재렌더가 detail-content를 통째로 갈아끼울 때
 //   열린 채로 닫혀버려서 선택이 풀렸다. INPUT은 scheduleLocalRerender의 포커스 가드에
 //   걸려 재렌더를 건너뛰므로 입력 중에도 안전하다.
