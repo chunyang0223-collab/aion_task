@@ -13224,7 +13224,7 @@ function initTmSliders() {
     } else if (kind === 'invasion') {
       setInvasionVal(owner, val);
     } else if (kind === 'aw') {
-      setAwakeningVal(owner, val);
+      setAwakeningVal(owner, AWAKENING_MAX - val);   // 슬라이더는 '남은 횟수' → 저장은 완료 횟수
     } else if (kind === 'aw_charge') {
       setAwakeningChargeVal(owner, val);
     } else if (kind === 'shop') {
@@ -13311,14 +13311,15 @@ async function setAwakeningVal(owner, val) {
   const { error } = await sb.from('account_data').update({ awakening_account_count: val }).eq('owner', owner);
   if (error) { showToast('저장 실패: ' + (error.message || error.code || '')); console.error('[각성전/계정]', error); return; }
   acc.awakening_account_count = val;
-  writeLog(owner, null, `각성전 ${val > prev ? '+' : ''}${val - prev} (${prev}→${val})`, null, null);
+  const rPrev = AWAKENING_MAX - prev, rVal = AWAKENING_MAX - val;   // 로그는 일일던전처럼 '남은 횟수' 기준
+  writeLog(owner, null, `각성전 ${rVal > rPrev ? '+' : ''}${rVal - rPrev} (${rPrev}→${rVal})`, null, null);
   renderOverview();
   refreshTodoIfVisible();
 }
 function stepAwakening(owner, delta) {
   const acc = accountData[owner] || {};
-  const cur = _awDoneOf(acc, allChars.filter(c => c.owner === owner));
-  const v = Math.max(0, Math.min(AWAKENING_MAX, cur + delta));
+  const remain = AWAKENING_MAX - _awDoneOf(acc, allChars.filter(c => c.owner === owner));
+  const v = Math.max(0, Math.min(AWAKENING_MAX, remain + delta));   // v = 남은 횟수
   const sl = document.querySelector(`#acc-modal .tm-slider[data-kind="aw"]`);
   if (sl) {
     const p = v / AWAKENING_MAX * 100;
@@ -13326,7 +13327,7 @@ function stepAwakening(owner, delta) {
     const k = sl.querySelector('.tm-knob'); if (k) k.style.left = p + '%';
     const num = sl.nextElementSibling; const n = num && num.querySelector('.tm-n'); if (n) n.textContent = v;
   }
-  setAwakeningVal(owner, v);
+  setAwakeningVal(owner, AWAKENING_MAX - v);
 }
 // 각성전 충전 (계정 통합 · 0~30) — 저장: account_data.awakening_charged_account (주간 리셋 대상 아님)
 async function setAwakeningChargeVal(owner, val) {
@@ -13560,9 +13561,9 @@ function openAccountModal(owner) {
         </div>
         <div class="am-sk">
           <div class="am-sk-row2">
-            <span class="am-sk-label"><i style="background:var(--sage)"></i>완료</span>
-            ${tmSliderHtml(owner, awKey, AWAKENING_MAX, 'acc', null, 'aw')}
-            <span class="tm-num tm-num-sm"><span class="tm-n">${awKey}</span><span class="tm-unit"> / ${AWAKENING_MAX}</span></span>
+            <span class="am-sk-label"><i style="background:var(--sage)"></i>남은</span>
+            ${tmSliderHtml(owner, AWAKENING_MAX - awKey, AWAKENING_MAX, 'acc', null, 'aw')}
+            <span class="tm-num tm-num-sm"><span class="tm-n">${AWAKENING_MAX - awKey}</span><span class="tm-unit"> / ${AWAKENING_MAX}</span></span>
             <span class="am-step am-step-pm"><button class="am-step-btn" onclick="stepAwakening('${owner}',-1)">−</button><button class="am-step-btn" onclick="stepAwakening('${owner}',1)">+</button></span>
           </div>
           <div class="am-sk-row2">
