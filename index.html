@@ -7087,6 +7087,18 @@ select.ctodo-select {
   </div>
 </div>
 
+<!-- 성역 · 무스펠 난이도 선택 모달 (비탄 모달과 같은 모양) -->
+<div id="muspell-modal-overlay" class="alarm-overlay" onclick="closeMuspellModal(event)">
+  <div class="alarm-modal" style="max-width:340px" onclick="event.stopPropagation()">
+    <button class="alarm-close" onclick="closeMuspellModal()" aria-label="닫기">×</button>
+    <div class="alarm-modal-title">무스펠 난이도 선택</div>
+    <div class="alarm-modal-desc">클리어한 난이도를 골라주세요 · 수요일 05:00 리셋</div>
+    <div class="bitan-modal-char" id="muspell-modal-char"></div>
+    <div class="bitan-opts" id="muspell-modal-opts"></div>
+    <div id="muspell-modal-clear"></div>
+  </div>
+</div>
+
 <div id="craft-page" class="page">
   <div id="craft-content">
     <div class="loading"><div class="spinner"></div> 불러오는 중...</div>
@@ -11618,7 +11630,8 @@ function renderDetail(char) {
   html += `<div class="stat-row ${muspellLocked?'locked-row':''}">
     <span class="stat-label">성역 - 무스펠 ${muspellLocked?`<span class="lock-badge">${sanctLockReason(char,'muspell')}</span>`:''}</span>
     <button class="toggle-btn ${wt.muspell_done?'done':''}"
-      onclick="toggleWeekly('${char.id}','muspell_done',${!wt.muspell_done},'${week}')">${wt.muspell_done?'완료':'미완'}</button>
+      ${muspellLocked?'disabled':''}
+      onclick="openMuspellModal('${char.id}')">${wt.muspell_done?(muspellDiffOf(char.id)?muspellDiffOf(char.id).label:'완료'):'미완'}</button>
   </div>`;
 
   // 성역 - 비탄 (작업본38) — 입장컷 Lv.50 + 난이도별 전투력. 버튼을 누르면 난이도 모달
@@ -16420,6 +16433,117 @@ async function setBitanDiff(charId, diffKey) {
   if (d) await writeLog(char.owner, char.name, `성역-비탄(${d.label}) 완료`, charId, 'bitan_diff');
 }
 
+/* ══════════════════════════════════════════════════════════════
+   무스펠 난이도 선택 — 비탄과 같은 방식
+   · 저장: weekly_tasks.muspell_diff ('easy' | 'normal' | 'hard' | null)
+   · 기존 muspell_done(완료 여부)은 그대로 같이 저장한다 → 집계·스냅샷·알림 등 기존 로직은 안 건드림
+   · muspell_done 만 true 이고 muspell_diff 가 비어 있으면 = 난이도 도입 전 완료 기록 ("무스펠" 초록)
+   ══════════════════════════════════════════════════════════════ */
+function muspellDiffOpen(char, diff) {
+  if (!char || !diff) return false;
+  if (!sanctOpen(char, 'muspell')) return false;
+  if (_sanctLegacy(char)) return true;               // 전투력 필드 없는 과거 스냅샷은 구분 불가
+  return (char.combat_power || 0) >= diff.cp;
+}
+function muspellDiffOf(charId) {
+  const raw = (weeklyTasks[charId] || {}).muspell_diff;
+  return MUSPELL_DIFFS.find(d => d.key === raw) || null;
+}
+function muspellLabel(charId) {
+  const d = muspellDiffOf(charId);
+  return d ? `무스펠(${d.label})` : '무스펠';
+}
+
+let _muspellModalCharId = null;
+
+function openMuspellModal(charId) {
+  if (currentActor === 'guest') return;
+  const char = allChars.find(c => c.id === charId);
+  if (!char || char.resting) return;
+  if (!sanctOpen(char, 'muspell')) {
+    showToast(`무스펠은 ${sanctReqText('muspell')} 부터 들어갈 수 있어요`);
+    return;
+  }
+  _muspellModalCharId = charId;
+  const cur = muspellDiffOf(charId);
+  const doneNoDiff = !!(weeklyTasks[charId] || {}).muspell_done && !cur;
+
+  const charEl = document.getElementById('muspell-modal-char');
+  if (charEl) charEl.textContent = `${char.name || '—'} · Lv.${getCharLevel(char)} · ${formatCp(char.combat_power || 0)}`;
+
+  const optsEl = document.getElementById('muspell-modal-opts');
+  if (optsEl) {
+    optsEl.innerHTML = MUSPELL_DIFFS.map(d => {
+      if (!muspellDiffOpen(char, d)) {
+        return `<button type="button" class="bitan-opt locked" disabled
+          title="전투력 ${_cpK(d.cp)} 이상부터 입장 가능">
+          <span class="bitan-opt-name">${d.label}</span>
+          <span class="bitan-opt-lock">${_cpK(d.cp)}↑</span>
+        </button>`;
+      }
+      const on = !!cur && cur.key === d.key;
+      return `<button type="button" class="bitan-opt ${on ? 'on' : ''}"
+        onclick="setMuspellDiff('${charId}','${d.key}')"
+        title="무스펠 ${d.label} 완료로 기록">
+        <span class="bitan-opt-name">${d.label}${on ? ' ✓' : ''}</span>
+        <span class="bitan-opt-req">${_cpK(d.cp)}↑</span>
+      </button>`;
+    }).join('');
+  }
+
+  const clearEl = document.getElementById('muspell-modal-clear');
+  if (clearEl) {
+    clearEl.innerHTML = (cur || doneNoDiff)
+      ? `<button type="button" class="bitan-clear" onclick="setMuspellDiff('${charId}', null)">미완료로 되돌리기</button>`
+      : '';
+  }
+  const ov = document.getElementById('muspell-modal-overlay');
+  if (ov) ov.classList.add('show');
+}
+
+function closeMuspellModal(e) {
+  if (e && e.target !== e.currentTarget) return;
+  const ov = document.getElementById('muspell-modal-overlay');
+  if (ov) ov.classList.remove('show');
+  _muspellModalCharId = null;
+}
+
+// diffKey = null 이면 미완료로 되돌림. muspell_done + muspell_diff 를 한 번에 저장.
+async function setMuspellDiff(charId, diffKey) {
+  if (currentActor === 'guest') return;
+  const char = allChars.find(c => c.id === charId);
+  const d = diffKey ? (MUSPELL_DIFFS.find(x => x.key === diffKey) || null) : null;
+  if (diffKey && !d) return;
+  if (d && !muspellDiffOpen(char, d)) { showToast(`전투력 ${_cpK(d.cp)} 이상부터 들어갈 수 있어요`); return; }
+
+  closeMuspellModal();
+  const fields = { muspell_done: !!d, muspell_diff: d ? d.key : null };
+  const existing = weeklyTasks[charId];
+  let error;
+  if (existing) {
+    markSelfChange('weekly_tasks', existing.id);
+    ({ error } = await sb.from('weekly_tasks').update(fields).eq('id', existing.id));
+    if (!error) Object.assign(existing, fields);
+  } else {
+    const { data, error: err } = await sb.from('weekly_tasks')
+      .insert({ character_id: charId, week_start: getWeekStart(), ...fields })
+      .select().single();
+    error = err;
+    if (!error) weeklyTasks[charId] = data;
+  }
+  if (error) { showToast('저장 실패'); return; }
+  if (!char) return;
+
+  renderDetail(char);
+  lazyRenderOverview();
+  if (document.getElementById('sanctuary-page')?.classList.contains('active')) {
+    try { renderSanctuaryPage(); } catch (e) { console.error('[성역 재렌더 에러]', e); }
+  }
+  // 난이도를 바꿔도 로그가 쌓이지 않도록 오늘 기록을 지우고 다시 남긴다 (field 는 기존 muspell_done 그대로)
+  await deleteLog(charId, 'muspell_done');
+  if (d) await writeLog(char.owner, char.name, `성역-무스펠(${d.label}) 완료`, charId, 'muspell_done');
+}
+
 function renderSanctuaryPage() {
   const el = document.getElementById('sanctuary-content');
   if (!el) return;
@@ -16493,8 +16617,8 @@ function renderSanctuaryPage() {
           ? `<span class="sanctuary-lock" title="무스펠 쉬움 ${_cpK(3800)} / 보통 ${_cpK(4000)} / 어려움 ${_cpK(4500)} (Lv.45) — 지금 ${sanctLockReason(ch,'muspell')} 부족">${sanctLockChip('muspell')}</span>`
           : `<button class="sanctuary-toggle ${muspellDone?'done':''}"
               ${isResting?'disabled':''}
-              onclick="toggleWeekly('${ch.id}','muspell_done',${!muspellDone},'${week}')"
-              title="성역 - 무스펠${muspellDone?' (완료)':''}">무스펠</button>`;
+              onclick="openMuspellModal('${ch.id}')"
+              title="성역 - 무스펠${muspellDone?(muspellDiffOf(ch.id)?` (${muspellDiffOf(ch.id).label} 완료)`:' (완료)'):' — 난이도 선택'}">${muspellLabel(ch.id)}</button>`;
 
         // 비탄 — 클릭하면 바로 완료가 아니라 난이도 모달을 먼저 띄운다
         const bitanCell = bitanLocked
@@ -16606,7 +16730,7 @@ function renderSanctuaryPage() {
     chars: allChars.map(c => [c.id, c.name, c.item_level, c.level, c.resting, c.slot, c.class, c.owner]),
     weekly: allChars.map(c => {
       const wt = weeklyTasks[c.id] || {};
-      return [c.id, wt.ludra_done?1:0, wt.erosion_done?1:0, wt.muspell_done?1:0, wt.bitan_diff || ''];
+      return [c.id, wt.ludra_done?1:0, wt.erosion_done?1:0, wt.muspell_done?1:0, wt.muspell_diff || '', wt.bitan_diff || ''];
     })
   });
   if (el.dataset.renderKey === renderKey) return;
