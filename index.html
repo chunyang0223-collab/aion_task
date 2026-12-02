@@ -1290,6 +1290,8 @@ body.guest-mode .odd-batch-btn { display: none; }
 #acc-modal .tm-slider[data-kind="shugo_charge"] .tm-fill { background: var(--sky); }
 /* ── 침공 열쇠 (v1.6.98) ── */
 #acc-modal .tm-slider[data-kind="invasion"] .tm-fill { background: var(--lavender); }
+#acc-modal .tm-slider[data-kind="aw"] .tm-fill { background: var(--sage); }
+#acc-modal .tm-slider[data-kind="aw_charge"] .tm-fill { background: var(--sky); }
 /* 계정 카드: 슈고열쇠(왼쪽) · 침공열쇠(오른쪽) 한 줄 배치 */
 .stat-duo { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 3px 0; }
 .stat-duo-cell { display: inline-flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; }
@@ -9694,6 +9696,12 @@ function _todoAbyssUncleared(char) {
 // 한 줄 행 (텍스트 + 클릭 이동)
 //   작업본31: 과거 보기(_todoRO)에서는 클릭 동작을 붙이지 않는다.
 //   모든 섹션이 이 함수를 거치므로 여기 한 곳만 막으면 전체가 읽기 전용이 된다.
+// 각성전: 계정 통합 주 9회 (구 데이터/스냅샷은 캐릭별 완료 합으로 대체)
+const AWAKENING_MAX = 9;
+function _awDoneOf(acc, chars) {
+  if (acc && typeof acc.awakening_account_count === 'number') return Math.min(AWAKENING_MAX, acc.awakening_account_count);
+  return Math.min(AWAKENING_MAX, (chars || []).reduce((s, c) => s + Math.min(3, c.awakening_done || 0), 0));
+}
 function _todoLine(text, onclick) {
   const act = _todoRO ? null : onclick;
   return `<div class="todo-item${_todoRO ? ' ro' : ''}"${act ? ` onclick="${act}"` : ''}>${text}</div>`;
@@ -9787,13 +9795,13 @@ function _todoWeeklyCol(owner, ctx) {
   }
   html += _todoSec('일일던전', dungeonItems);
 
-  // 각성 — 캐릭 0/3
+  // 각성전 — 계정 N회 (주 9회)
   const awItems = [];
-  chars.forEach(c => {
-    const aw = c.awakening_done || 0;
-    if (aw < 3) awItems.push(_todoLine(`${_nm(c)} - ${aw}/3`, `openDetail('${c.id}','weekly')`));
-  });
-  html += _todoSec('각성', awItems);
+  {
+    const awRemain = AWAKENING_MAX - _awDoneOf(acc, chars);
+    if (awRemain > 0) awItems.push(_todoLine(`<b>${awRemain}회</b>`, `openAccountModalAt('${owner}','aw')`));
+  }
+  html += _todoSec('각성전', awItems);
 
   // 성역 — 캐릭 루드라, 무스펠 (나열만)
   const sanctItems = [];
@@ -10346,7 +10354,6 @@ function _weeklyCountsSnap(row) {
   let done = 0, total = 0; const perChar = {};
   chars.forEach(ch => {
     let cd = 0, ct = 0; const ilvl = ch.item_level || 0;
-    ct++; if ((ch.awakening_done || 0) >= 3) cd++;              // 각성
     if (ilvl >= 2700) { ct++; if (ch.ludra_done) cd++; }         // 성역
     if (ilvl >= 3500) { ct++; if (ch.erosion_done) cd++; }
     if (ilvl >= 4300) { ct++; if (ch.muspell_done) cd++; }
@@ -10361,6 +10368,7 @@ function _weeklyCountsSnap(row) {
     done += cd; total += ct;
   });
   total++; if ((acct.dungeon_remaining ?? 14) === 0) done++;     // 일일던전
+  total++; if (_awDoneOf(acct, chars) >= AWAKENING_MAX) done++;   // 각성전 (계정 9회)
   total++; if (acct.order_lower && acct.order_middle && acct.order_town && acct.order_morheim) done++;  // 지령서
   return { acctDone: done, acctTotal: total, perChar };
 }
@@ -10373,7 +10381,6 @@ function _weeklyCountsLive() {
     let done = 0, total = 0; const perChar = {};
     chars.forEach(c => {
       let cd = 0, ct = 0; const ilvl = c.item_level || 0; const wt = weeklyTasks[c.id] || {};
-      ct++; if ((c.awakening_done || 0) >= 3) cd++;
       if (ilvl >= 2700) { ct++; if (wt.ludra_done) cd++; }
       if (ilvl >= 3500) { ct++; if (wt.erosion_done) cd++; }
       if (ilvl >= 4300) { ct++; if (wt.muspell_done) cd++; }
@@ -10388,6 +10395,7 @@ function _weeklyCountsLive() {
       done += cd; total += ct;
     });
     total++; if ((acc.dungeon_remaining ?? 14) === 0) done++;
+    total++; if (_awDoneOf(acc, chars) >= AWAKENING_MAX) done++;   // 각성전 (계정 9회)
     total++; if (acc.order_lower && acc.order_middle && acc.order_town && acc.order_morheim) done++;
     res[o] = { acctDone: done, acctTotal: total, perChar };
   });
@@ -11051,6 +11059,7 @@ function renderOverview() {
     const tmChars = allChars.filter(c => c.owner === owner && !c.resting);
     const tmCharSum = tmChars.reduce((s, c) => s + Math.min(4, c.transmutation_count || 0), 0);
     const tmAccCnt = Math.min(16, acc.transmutation_account_count || 0);
+    const awAccCnt = _awDoneOf(acc, allChars.filter(c => c.owner === owner));
     const tmAllDone = tmChars.length > 0
       && tmChars.every(c => (c.transmutation_count || 0) >= 4)
       && tmAccCnt >= 16;
@@ -11080,6 +11089,7 @@ function renderOverview() {
         </span>
       </div>
       <div class="account-bool-row">
+        <span class="toggle-btn ${awAccCnt>=AWAKENING_MAX?'done':''}" style="font-size:0.72rem;padding:3px 8px" title="각성전 계정 ${awAccCnt}/${AWAKENING_MAX} (주간)" onclick="event.stopPropagation();toggleAllAwakening('${owner}',${!(awAccCnt>=AWAKENING_MAX)})">각성전</span>
         <span class="toggle-btn ${shopAllDone?'done':''}" style="font-size:0.72rem;padding:3px 8px" title="상점(오드구매) 캐릭 ${shopCharSum}/${tmChars.length*4} · 계정 ${shopAccCnt}/16 (주간)" onclick="event.stopPropagation();toggleAllShopPurchase('${owner}',${!shopAllDone})">상점</span>
         <span class="toggle-btn ${tmAllDone?'done':''}" style="font-size:0.72rem;padding:3px 8px" title="물질변환 캐릭 ${tmCharSum}/${tmChars.length*4} · 계정 ${tmAccCnt}/16 (주간)" onclick="event.stopPropagation();toggleAllTransmutation('${owner}',${!tmAllDone})">물질변환</span>
         <span class="toggle-btn ${(acc.order_lower&&acc.order_middle&&acc.order_town&&acc.order_morheim)?'done':''}" style="font-size:0.72rem;padding:3px 8px" onclick="event.stopPropagation();toggleAllOrders('${owner}',${!(acc.order_lower&&acc.order_middle&&acc.order_town&&acc.order_morheim)})">지령서</span>
@@ -11121,7 +11131,6 @@ function renderRepCard(char, owner) {
   const isResting = !!char.resting;
   const ilvl = char.item_level || 0;
   const nm = char.nightmare_base || 0;
-  const aw = char.awakening_done || 0;
   const pct = isResting ? 0 : calcCompletionPct(char, dt, wt);
   const restBadge = isResting ? `<span class="char-mini-resting-badge">휴식</span>` : '';
 
@@ -11134,11 +11143,9 @@ function renderRepCard(char, owner) {
     sanctDot(ilvl >= 4300, wt.muspell_done, '무스펠', 4300),
     bitanDot(char, wt),
   ].join('');
-  const awakeDot = `<div class="mini-dot ${aw >= 3 ? 'done-weekly' : ''}" title="각성 ${aw}/3"></div>`;
   const nmDot = `<div class="mini-dot ${nm <= 12 ? 'done' : 'partial'}" title="악몽 ${nm}장${nm > 12 ? ' (주의)' : ''}"></div>`;
   const dotsHtml = isResting ? '' : `<div class="char-wide-dots">
     <div class="cw-group"><span class="cw-lbl">성역</span>${sanct}</div>
-    <div class="cw-group"><span class="cw-lbl">각성</span>${awakeDot}</div>
     <div class="cw-group"><span class="cw-lbl">악몽</span>${nmDot}</div>
   </div>`;
   const timerHtml = isResting ? '' : `<div class="char-wide-field char-wide-timer">${buildOddTimer(char)}</div>`;
@@ -11170,7 +11177,6 @@ function renderRepCard(char, owner) {
 function buildMiniDots(char, dt, wt) {
   const ilvl = char.item_level || 0;
   const nm = char.nightmare_base || 0;
-  const aw = char.awakening_done || 0;
 
   // 성역 (상단, 가로 4개): 루드라(2700+) · 침식(3500+) · 무스펠(4300+) · 비탄(Lv.50+5800+)
   //   자격 미달은 잠금(연회색) dot으로 위치 고정 — 라벨 없음
@@ -11184,13 +11190,11 @@ function buildMiniDots(char, dt, wt) {
     bitanDot(char, wt),
   ].join('');
 
-  // 각성 (중단): 3/3 완료 / 악몽 (하단): 기본 12 이하 양호, 초과 시 주의(빨강)
-  const awakeDot = `<div class="mini-dot ${aw>=3?'done-weekly':''}" title="각성 ${aw}/3"></div>`;
+  // 악몽: 기본 12 이하 양호, 초과 시 주의(빨강)  (각성전은 계정 9회로 변경 → 캐릭 카드에서 제외)
   const nmDot = `<div class="mini-dot ${nm<=12?'done':'partial'}" title="악몽 ${nm}장${nm>12?' (주의)':''}"></div>`;
 
   return `<div class="mini-dots-stack">
     <div class="dot-row">${sanct}</div>
-    <div class="dot-row"><span class="dot-label">각성</span>${awakeDot}</div>
     <div class="dot-row"><span class="dot-label">악몽</span>${nmDot}</div>
   </div>`;
 }
@@ -11201,7 +11205,6 @@ function calcCompletionPct(char, dt, wt) {
   // 보급(보급의뢰)은 v1.6.4부터 사용 안 함 → 진행률에서 제외
   // 사명은 v1.4.9.1부터 계정 단위 → per-char 진행률에서 제외
   total += 1; if ((char.nightmare_base||0) <= 12) done++;   // 악몽
-  total += 1; if ((char.awakening_done||0) >= 3) done++;     // 각성
   if (ilvl >= 2700) { total++; if (wt.ludra_done) done++; }   // 성역-루드라
   if (ilvl >= 3500) { total++; if (wt.erosion_done) done++; } // 성역-침식
   if (ilvl >= 4300) { total++; if (wt.muspell_done) done++; } // 성역-무스펠
@@ -11590,21 +11593,6 @@ function renderDetail(char) {
   // ── 주간 숙제 ──
   html += `<div class="card" id="dt-sec-weekly">
     <div class="card-title"><div class="card-title-icon icon-weekly">주</div>주간 숙제 <span style="margin-left:auto;font-size:0.72rem;color:var(--text-sub)">수요일 05:00 리셋</span></div>`;
-
-  // 각성 pips
-  const awDone = char.awakening_done || 0;
-  const awCharged = char.awakening_charged || 0;
-  html += `<div class="stat-row">
-    <span class="stat-label">각성 <span class="stat-sublabel">${awDone}/3판</span></span>
-    <div class="stat-inputs">
-      <div class="pip-row">
-        ${[1,2,3].map(i => `<div class="pip ${awDone>=i?'done':''}"
-          onclick="cycleAwakening('${char.id}',${awDone},${i})">✓</div>`).join('')}
-      </div>
-      <span style="color:var(--text-sub);font-size:0.8rem">+</span>
-      ${numInput('awakening_charged', awCharged, char.id, 0, 99)}
-    </div>
-  </div>`;
 
   // 일일던전 (충전권)
   html += `<div class="stat-row">
@@ -12947,23 +12935,6 @@ async function toggleWeekly(charId, field, value, week) {
   }
 }
 
-async function cycleAwakening(charId, cur, pip) {
-  if (currentActor === 'guest') return;
-
-  const newVal = cur === pip ? pip - 1 : pip;
-  markSelfChange('characters', charId);
-  const { error } = await sb.from('characters').update({awakening_done: newVal}).eq('id', charId);
-  if (error) { showToast('저장 실패'); return; }
-  const char = allChars.find(c => c.id === charId);
-  if (char) {
-    char.awakening_done = newVal;
-    renderDetail(char);
-    lazyRenderOverview();
-    if (newVal > cur) writeLog(char.owner, char.name, `각성 ${newVal}회 완료`, char.id, `awakening_${newVal}`);
-    else if (newVal < cur) deleteLog(char.id, `awakening_${cur}`);
-  }
-}
-
 // ── ACCOUNT MODAL ──
 // 슈고열쇠 게이지 즉시 갱신 (기본 14 / 충전 30)
 function refreshShugoGauge(owner) {
@@ -13252,6 +13223,10 @@ function initTmSliders() {
       setShugoVal(owner, 'shugo_key_charged', val, 30);
     } else if (kind === 'invasion') {
       setInvasionVal(owner, val);
+    } else if (kind === 'aw') {
+      setAwakeningVal(owner, val);
+    } else if (kind === 'aw_charge') {
+      setAwakeningChargeVal(owner, val);
     } else if (kind === 'shop') {
       if (tm === 'acc') setAccountShopVal(owner, val);
       else setCharShopVal(owner, charId, val);
@@ -13323,6 +13298,65 @@ function stepInvasion(owner, delta) {
     const num = sl.nextElementSibling; const n = num && num.querySelector('.tm-n'); if (n) n.textContent = v;
   }
   setInvasionVal(owner, v);
+}
+
+// ── 각성전 (계정 통합 · 0~9) — 저장: account_data.awakening_account_count, 주간 리셋은 DB 쪽에서 0으로 ──
+async function setAwakeningVal(owner, val) {
+  if (currentActor === 'guest') return;
+  val = Math.max(0, Math.min(AWAKENING_MAX, val));
+  const acc = accountData[owner]; if (!acc) return;
+  const prev = _awDoneOf(acc, allChars.filter(c => c.owner === owner));
+  if (prev === val) return;
+  markSelfChange('account_data', owner);
+  const { error } = await sb.from('account_data').update({ awakening_account_count: val }).eq('owner', owner);
+  if (error) { showToast('저장 실패: ' + (error.message || error.code || '')); console.error('[각성전/계정]', error); return; }
+  acc.awakening_account_count = val;
+  writeLog(owner, null, `각성전 ${val > prev ? '+' : ''}${val - prev} (${prev}→${val})`, null, null);
+  renderOverview();
+  refreshTodoIfVisible();
+}
+function stepAwakening(owner, delta) {
+  const acc = accountData[owner] || {};
+  const cur = _awDoneOf(acc, allChars.filter(c => c.owner === owner));
+  const v = Math.max(0, Math.min(AWAKENING_MAX, cur + delta));
+  const sl = document.querySelector(`#acc-modal .tm-slider[data-kind="aw"]`);
+  if (sl) {
+    const p = v / AWAKENING_MAX * 100;
+    const f = sl.querySelector('.tm-fill'); if (f) f.style.width = p + '%';
+    const k = sl.querySelector('.tm-knob'); if (k) k.style.left = p + '%';
+    const num = sl.nextElementSibling; const n = num && num.querySelector('.tm-n'); if (n) n.textContent = v;
+  }
+  setAwakeningVal(owner, v);
+}
+// 각성전 충전 (계정 통합 · 0~30) — 저장: account_data.awakening_charged_account (주간 리셋 대상 아님)
+async function setAwakeningChargeVal(owner, val) {
+  if (currentActor === 'guest') return;
+  val = Math.max(0, Math.min(30, val));
+  const acc = accountData[owner]; if (!acc) return;
+  const prev = Math.min(30, acc.awakening_charged_account || 0);
+  if (prev === val) return;
+  markSelfChange('account_data', owner);
+  const { error } = await sb.from('account_data').update({ awakening_charged_account: val }).eq('owner', owner);
+  if (error) { showToast('저장 실패: ' + (error.message || error.code || '')); console.error('[각성전충전/계정]', error); return; }
+  acc.awakening_charged_account = val;
+  writeLog(owner, null, `각성전 충전 ${val > prev ? '+' : ''}${val - prev} (${prev}→${val})`, null, null);
+  renderOverview();
+}
+function stepAwakeningCharge(owner, delta) {
+  const acc = accountData[owner] || {};
+  const v = Math.max(0, Math.min(30, Math.min(30, acc.awakening_charged_account || 0) + delta));
+  const sl = document.querySelector(`#acc-modal .tm-slider[data-kind="aw_charge"]`);
+  if (sl) {
+    const p = v / 30 * 100;
+    const f = sl.querySelector('.tm-fill'); if (f) f.style.width = p + '%';
+    const k = sl.querySelector('.tm-knob'); if (k) k.style.left = p + '%';
+    const num = sl.nextElementSibling; const n = num && num.querySelector('.tm-n'); if (n) n.textContent = v;
+  }
+  setAwakeningChargeVal(owner, v);
+}
+// 카드 겉 "각성전" 버튼: 9회 전체 완료 ↔ 0회
+function toggleAllAwakening(owner, value) {
+  setAwakeningVal(owner, value ? AWAKENING_MAX : 0);
 }
 
 // 카드 겉 버튼: 전체 완료/해제 ↔ 모달 내부(캐릭별 4 + 계정 통합 16) 연동
@@ -13462,6 +13496,8 @@ function openAccountModal(owner) {
 
   // 침공 열쇠 (v1.6.98): 계정 공유 · 최대 7 · 매일 05시 KST +1(DB cron)
   const invKey = Math.min(7, acc.invasion_key || 0);
+  const awChg = Math.min(30, acc.awakening_charged_account || 0);
+  const awKey = _awDoneOf(acc, allChars.filter(c => c.owner === owner));
 
   // 캐릭별 일일던전 충전권 (슬롯 순서로 정렬)
   const ownerChars = allChars
@@ -13513,6 +13549,27 @@ function openAccountModal(owner) {
             ${tmSliderHtml(owner, invKey, 7, 'acc', null, 'invasion')}
             <span class="tm-num tm-num-sm"><span class="tm-n">${invKey}</span><span class="tm-unit"> / 7</span></span>
             <span class="am-step am-step-pm"><button class="am-step-btn" onclick="stepInvasion('${owner}',-1)">−</button><button class="am-step-btn" onclick="stepInvasion('${owner}',1)">+</button></span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 각성전 (계정 통합 · 주 9회) -->
+      <div class="am-sec" id="am-sec-aw">
+        <div class="am-sec-head">
+          <span class="am-sec-title">각성전 <small>계정 공유 · 주간 9회 · 충전 최대 30</small></span>
+        </div>
+        <div class="am-sk">
+          <div class="am-sk-row2">
+            <span class="am-sk-label"><i style="background:var(--sage)"></i>완료</span>
+            ${tmSliderHtml(owner, awKey, AWAKENING_MAX, 'acc', null, 'aw')}
+            <span class="tm-num tm-num-sm"><span class="tm-n">${awKey}</span><span class="tm-unit"> / ${AWAKENING_MAX}</span></span>
+            <span class="am-step am-step-pm"><button class="am-step-btn" onclick="stepAwakening('${owner}',-1)">−</button><button class="am-step-btn" onclick="stepAwakening('${owner}',1)">+</button></span>
+          </div>
+          <div class="am-sk-row2">
+            <span class="am-sk-label"><i style="background:var(--sky)"></i>충전</span>
+            ${tmSliderHtml(owner, awChg, 30, 'acc', null, 'aw_charge')}
+            <span class="tm-num tm-num-sm"><span class="tm-n">${awChg}</span><span class="tm-unit"> / 30</span></span>
+            <span class="am-step am-step-pm"><button class="am-step-btn" onclick="stepAwakeningCharge('${owner}',-1)">−</button><button class="am-step-btn" onclick="stepAwakeningCharge('${owner}',1)">+</button></span>
           </div>
         </div>
       </div>
