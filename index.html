@@ -9806,12 +9806,11 @@ function _todoWeeklyCol(owner, ctx) {
   // 성역 — 캐릭 루드라, 무스펠 (나열만)
   const sanctItems = [];
   chars.forEach(c => {
-    const ilvl = c.item_level || 0;
     const wt = ctx.wtOf(c.id);
     const remain = [];
-    if (ilvl >= 2700 && !wt.ludra_done) remain.push('루드라');
-    if (ilvl >= 3500 && !wt.erosion_done) remain.push('침식');
-    if (ilvl >= 4300 && !wt.muspell_done) remain.push('무스펠');
+    if (sanctOpen(c, 'ludra') && !wt.ludra_done) remain.push('루드라');
+    if (sanctOpen(c, 'erosion') && !wt.erosion_done) remain.push('침식');
+    if (sanctOpen(c, 'muspell') && !wt.muspell_done) remain.push('무스펠');
     if (bitanEligible(c) && !wt.bitan_diff) remain.push('비탄');
     if (remain.length) sanctItems.push(_todoLine(`${_nm(c)} - ${remain.join(', ')}`, `openDetail('${c.id}','weekly')`));
   });
@@ -10354,9 +10353,9 @@ function _weeklyCountsSnap(row) {
   let done = 0, total = 0; const perChar = {};
   chars.forEach(ch => {
     let cd = 0, ct = 0; const ilvl = ch.item_level || 0;
-    if (ilvl >= 2700) { ct++; if (ch.ludra_done) cd++; }         // 성역
-    if (ilvl >= 3500) { ct++; if (ch.erosion_done) cd++; }
-    if (ilvl >= 4300) { ct++; if (ch.muspell_done) cd++; }
+    if (sanctOpen(ch, 'ludra')) { ct++; if (ch.ludra_done) cd++; }         // 성역
+    if (sanctOpen(ch, 'erosion')) { ct++; if (ch.erosion_done) cd++; }
+    if (sanctOpen(ch, 'muspell')) { ct++; if (ch.muspell_done) cd++; }
     if (bitanEligible(ch)) { ct++; if (ch.bitan_diff) cd++; }   // 비탄 — 갈 수 있는 캐릭만
     if (trialEligible(ch)) {                                    // 시련 — 갈 수 있는 캐릭만 (클리어 + 시련상점)
       ct++; if (ch.trial_done) cd++;
@@ -10381,9 +10380,9 @@ function _weeklyCountsLive() {
     let done = 0, total = 0; const perChar = {};
     chars.forEach(c => {
       let cd = 0, ct = 0; const ilvl = c.item_level || 0; const wt = weeklyTasks[c.id] || {};
-      if (ilvl >= 2700) { ct++; if (wt.ludra_done) cd++; }
-      if (ilvl >= 3500) { ct++; if (wt.erosion_done) cd++; }
-      if (ilvl >= 4300) { ct++; if (wt.muspell_done) cd++; }
+      if (sanctOpen(c, 'ludra')) { ct++; if (wt.ludra_done) cd++; }
+      if (sanctOpen(c, 'erosion')) { ct++; if (wt.erosion_done) cd++; }
+      if (sanctOpen(c, 'muspell')) { ct++; if (wt.muspell_done) cd++; }
       if (bitanEligible(c)) { ct++; if (wt.bitan_diff) cd++; }   // 비탄 — 갈 수 있는 캐릭만
       if (trialEligible(c)) {                                    // 시련 — 갈 수 있는 캐릭만 (클리어 + 시련상점)
         ct++; if (wt.trial_done) cd++;
@@ -11134,13 +11133,13 @@ function renderRepCard(char, owner) {
   const pct = isResting ? 0 : calcCompletionPct(char, dt, wt);
   const restBadge = isResting ? `<span class="char-mini-resting-badge">휴식</span>` : '';
 
-  const sanctDot = (avail, done, name, req) => avail
-    ? `<div class="mini-dot ${done ? 'done-weekly' : ''}" title="성역 - ${name}${done ? ' (완료)' : ''}"></div>`
-    : `<div class="mini-dot-bar" title="성역 - ${name} (템 ${req}↑ 필요)"></div>`;
+  const sanctDot = (key, done) => sanctOpen(char, key)
+    ? `<div class="mini-dot ${done ? 'done-weekly' : ''}" title="성역 - ${SANCT_REQ[key].name}${done ? ' (완료)' : ''}"></div>`
+    : `<div class="mini-dot-bar" title="성역 - ${SANCT_REQ[key].name} (${sanctReqText(key)} 필요)"></div>`;
   const sanct = [
-    sanctDot(ilvl >= 2700, wt.ludra_done, '루드라', 2700),
-    sanctDot(ilvl >= 3500, wt.erosion_done, '침식', 3500),
-    sanctDot(ilvl >= 4300, wt.muspell_done, '무스펠', 4300),
+    sanctDot('ludra', wt.ludra_done),
+    sanctDot('erosion', wt.erosion_done),
+    sanctDot('muspell', wt.muspell_done),
     bitanDot(char, wt),
   ].join('');
   const nmDot = `<div class="mini-dot ${nm <= 12 ? 'done' : 'partial'}" title="악몽 ${nm}장${nm > 12 ? ' (주의)' : ''}"></div>`;
@@ -11178,15 +11177,15 @@ function buildMiniDots(char, dt, wt) {
   const ilvl = char.item_level || 0;
   const nm = char.nightmare_base || 0;
 
-  // 성역 (상단, 가로 4개): 루드라(2700+) · 침식(3500+) · 무스펠(4300+) · 비탄(Lv.50+5800+)
+  // 성역 (상단, 가로 4개): 루드라 · 침식 · 무스펠 · 비탄 — 입장 기준은 레벨+전투력 (SANCT_REQ)
   //   자격 미달은 잠금(연회색) dot으로 위치 고정 — 라벨 없음
-  const sanctDot = (avail, done, name, req) => avail
-    ? `<div class="mini-dot ${done?'done-weekly':''}" title="성역 - ${name}${done?' (완료)':''}"></div>`
-    : `<div class="mini-dot-bar" title="성역 - ${name} (템 ${req}↑ 필요)"></div>`;
+  const sanctDot = (key, done) => sanctOpen(char, key)
+    ? `<div class="mini-dot ${done?'done-weekly':''}" title="성역 - ${SANCT_REQ[key].name}${done?' (완료)':''}"></div>`
+    : `<div class="mini-dot-bar" title="성역 - ${SANCT_REQ[key].name} (${sanctReqText(key)} 필요)"></div>`;
   const sanct = [
-    sanctDot(ilvl >= 2700, wt.ludra_done,   '루드라', 2700),
-    sanctDot(ilvl >= 3500, wt.erosion_done, '침식',   3500),
-    sanctDot(ilvl >= 4300, wt.muspell_done, '무스펠', 4300),
+    sanctDot('ludra', wt.ludra_done),
+    sanctDot('erosion', wt.erosion_done),
+    sanctDot('muspell', wt.muspell_done),
     bitanDot(char, wt),
   ].join('');
 
@@ -11205,10 +11204,10 @@ function calcCompletionPct(char, dt, wt) {
   // 보급(보급의뢰)은 v1.6.4부터 사용 안 함 → 진행률에서 제외
   // 사명은 v1.4.9.1부터 계정 단위 → per-char 진행률에서 제외
   total += 1; if ((char.nightmare_base||0) <= 12) done++;   // 악몽
-  if (ilvl >= 2700) { total++; if (wt.ludra_done) done++; }   // 성역-루드라
-  if (ilvl >= 3500) { total++; if (wt.erosion_done) done++; } // 성역-침식
-  if (ilvl >= 4300) { total++; if (wt.muspell_done) done++; } // 성역-무스펠
-  if (bitanEligible(char)) { total++; if (wt.bitan_diff) done++; } // 성역-비탄 (Lv.50 + 템 5800↑)
+  if (sanctOpen(char, 'ludra')) { total++; if (wt.ludra_done) done++; }   // 성역-루드라
+  if (sanctOpen(char, 'erosion')) { total++; if (wt.erosion_done) done++; } // 성역-침식
+  if (sanctOpen(char, 'muspell')) { total++; if (wt.muspell_done) done++; } // 성역-무스펠
+  if (bitanEligible(char)) { total++; if (wt.bitan_diff) done++; } // 성역-비탄 (Lv.50 + 전투력 700k↑)
 
   return total > 0 ? Math.round(done/total*100) : 0;
 }
@@ -11603,26 +11602,26 @@ function renderDetail(char) {
   </div>`;
 
   // 성역
-  const ludraLocked = ilvl < 2700;
-  const erosionLocked = ilvl < 3500;
-  const muspellLocked = ilvl < 4300;
+  const ludraLocked = !sanctOpen(char, 'ludra');
+  const erosionLocked = !sanctOpen(char, 'erosion');
+  const muspellLocked = !sanctOpen(char, 'muspell');
   html += `<div class="stat-row ${ludraLocked?'locked-row':''}">
-    <span class="stat-label">성역 - 루드라 ${ludraLocked?`<span class="lock-badge">2700↑</span>`:''}</span>
+    <span class="stat-label">성역 - 루드라 ${ludraLocked?`<span class="lock-badge">${sanctLockReason(char,'ludra')}</span>`:''}</span>
     <button class="toggle-btn ${wt.ludra_done?'done':''}"
       onclick="toggleWeekly('${char.id}','ludra_done',${!wt.ludra_done},'${week}')">${wt.ludra_done?'완료':'미완'}</button>
   </div>`;
   html += `<div class="stat-row ${erosionLocked?'locked-row':''}">
-    <span class="stat-label">성역 - 침식 ${erosionLocked?`<span class="lock-badge">3500↑</span>`:''}</span>
+    <span class="stat-label">성역 - 침식 ${erosionLocked?`<span class="lock-badge">${sanctLockReason(char,'erosion')}</span>`:''}</span>
     <button class="toggle-btn ${wt.erosion_done?'done':''}"
       onclick="toggleWeekly('${char.id}','erosion_done',${!wt.erosion_done},'${week}')">${wt.erosion_done?'완료':'미완'}</button>
   </div>`;
   html += `<div class="stat-row ${muspellLocked?'locked-row':''}">
-    <span class="stat-label">성역 - 무스펠 ${muspellLocked?`<span class="lock-badge">4300↑</span>`:''}</span>
+    <span class="stat-label">성역 - 무스펠 ${muspellLocked?`<span class="lock-badge">${sanctLockReason(char,'muspell')}</span>`:''}</span>
     <button class="toggle-btn ${wt.muspell_done?'done':''}"
       onclick="toggleWeekly('${char.id}','muspell_done',${!wt.muspell_done},'${week}')">${wt.muspell_done?'완료':'미완'}</button>
   </div>`;
 
-  // 성역 - 비탄 (작업본38) — 입장컷 Lv.50 + 난이도별 템레벨. 버튼을 누르면 난이도 모달
+  // 성역 - 비탄 (작업본38) — 입장컷 Lv.50 + 난이도별 전투력. 버튼을 누르면 난이도 모달
   const bitanLocked = !bitanEligible(char);
   const bitanCur = bitanDiffOf(char.id);
   html += `<div class="stat-row ${bitanLocked?'locked-row':''}">
@@ -11884,15 +11883,17 @@ async function setupGrowthChart(charId) {
 // ── 성장 목표 예측기 (v1.6.6) ──
 //   템레벨/전투력 중 선택 + 목표 숫자 직접 입력 → 예상 도달 날짜 계산.
 //   최근 30일(부족하면 전체) 최소제곱 기울기 기반. "최근 속도 기준 추정".
-//   템레벨 기본 목표는 다음 성역 해금선(2700/3500/4300)이 자동으로 채워짐.
+//   전투력 기본 목표는 다음 성역 해금선(150k/200k/380k…)이 자동으로 채워짐.
 //   전투력 저장값은 표시값×10 (formatCp: stored/10 + 'k') — 입력/계산 단위 변환 처리.
-const SANCTUARY_GATES = [
-  { ilvl: 2700, name: '루드라' },
-  { ilvl: 3500, name: '침식' },
-  { ilvl: 4300, name: '무스펠' },
-  { ilvl: 5800, name: '비탄 쉬움' },
-  { ilvl: 6000, name: '비탄 보통' },
-  { ilvl: 6200, name: '비탄 어려움' },
+const SANCTUARY_GATES = [   // cp = 저장단위(표시k × 10)
+  { cp: 1500, name: '루드라' },
+  { cp: 2000, name: '침식' },
+  { cp: 3800, name: '무스펠 쉬움' },
+  { cp: 4000, name: '무스펠 보통' },
+  { cp: 4500, name: '무스펠 어려움' },
+  { cp: 7000, name: '비탄 쉬움' },
+  { cp: 7500, name: '비탄 보통' },
+  { cp: 8000, name: '비탄 어려움' },
 ];
 function _parseLogDate(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 function _fmtEtaDuration(days) {
@@ -11902,7 +11903,7 @@ function _fmtEtaDuration(days) {
 }
 
 // 예측기 상태 (캐릭별로 metric/target 유지)
-let _gpEta = { charId: null, metric: 'ilvl', target: '' };
+let _gpEta = { charId: null, metric: 'cp', target: '' };
 function _gpField() { return _gpEta.metric === 'cp' ? 'combat_power' : 'item_level'; }
 
 // 최근 구간 최소제곱 기울기 (해당 metric의 저장단위/일). ok=false면 데이터 부족
@@ -11958,12 +11959,12 @@ function _gpFmtSlope(slope) {
   }
   return slope >= 10 ? `+${Math.round(slope)}/일` : `+${slope.toFixed(1)}/일`;
 }
-// metric별 기본 목표값(표시단위 문자열): 템레벨=다음 해금선, 전투력=빈칸
+// metric별 기본 목표값(표시단위 문자열): 전투력=다음 성역 해금선(k), 템레벨=빈칸
 function _gpDefaultTarget(char) {
-  if (_gpEta.metric !== 'ilvl') return '';
+  if (_gpEta.metric !== 'cp') return '';
   const cur = _gpCurrent(char);
-  const gate = SANCTUARY_GATES.find(g => cur < g.ilvl);
-  return gate ? String(gate.ilvl) : '';
+  const gate = SANCTUARY_GATES.find(g => cur < g.cp);
+  return gate ? String(gate.cp / 10) : '';
 }
 
 function renderGrowthEta(charId) {
@@ -11979,7 +11980,7 @@ function renderGrowthEta(charId) {
   // 캐릭이 바뀌면 상태 초기화 (템레벨 + 해금선 기본값)
   if (_gpEta.charId !== charId) {
     _gpEta.charId = charId;
-    _gpEta.metric = 'ilvl';
+    _gpEta.metric = 'cp';
     _gpEta.target = _gpDefaultTarget(char);
   }
 
@@ -11996,7 +11997,7 @@ function renderGrowthEta(charId) {
         <input id="gp-target" type="text" inputmode="decimal" autocomplete="off"
           data-lpignore="true" data-1p-ignore="true"
           value="${escapeAttr(_gpEta.target)}"
-          placeholder="${_gpEta.metric === 'cp' ? '예: 1300' : '예: 4300'}"
+          placeholder="${_gpEta.metric === 'cp' ? '예: 380' : '예: 4300'}"
           oninput="updateEtaResult()">
         <span class="gp-unit">${_gpEta.metric === 'cp' ? 'k' : ''}</span>
       </div>
@@ -12046,10 +12047,10 @@ function updateEtaResult() {
   const days = Math.max(1, Math.ceil((target - cur) / sl.slope));
   const d = new Date(); d.setDate(d.getDate() + days);
   const dateStr = `${d.getMonth() + 1}월 ${d.getDate()}일`;
-  // 템레벨이고 목표가 해금선과 정확히 일치하면 라벨 표기
+  // 전투력이고 목표가 해금선과 정확히 일치하면 라벨 표기
   let gateNote = '';
-  if (_gpEta.metric === 'ilvl') {
-    const g = SANCTUARY_GATES.find(g => g.ilvl === target);
+  if (_gpEta.metric === 'cp') {
+    const g = SANCTUARY_GATES.find(g => g.cp === target);
     if (g) gateNote = ` <span class="gp-gate">(${g.name} 해금선)</span>`;
   }
   resEl.className = 'gp-result';
@@ -16022,7 +16023,7 @@ function expToggleResults() {
 }
 
 // ══════════════════════ SANCTUARY PAGE RENDER (v1.5.7) ══════════════════════
-// 성역 페이지 — 좌측 설냥, 우측 츄츄. 캐릭별 루드라(2700+)/침식(3500+)/무스펠(4300+)/비탄(Lv.50+5800+) 토글.
+// 성역 페이지 — 좌측 설냥, 우측 츄츄. 캐릭별 루드라/침식/무스펠/비탄 토글 (입장 기준: 레벨+전투력, SANCT_REQ 참고).
 // 토글은 toggleWeekly() 를 호출하여 상세뷰/미니닷/오버뷰와 동일하게 연동된다.
 /* ══════════════════════════════════════════════════════════════
    시련 (작업본35)
@@ -16254,41 +16255,78 @@ function toggleTrialLocked(owner) {
 }
 
 /* ══════════════════════════════════════════════════════════════
+   성역 입장 기준 (개편) — 템레벨 무관, 레벨 + 전투력만.
+   · 전투력은 저장값 = 표시값(k) × 10  (150k → 1500)
+   · 무스펠은 최저 난이도(쉬움) 기준으로 입장 가능 판정 (난이도별 컷은 안내용)
+   · legacyIlvl: 전투력 필드가 없는 과거 스냅샷은 예전 템레벨 기준으로 계산 (과거 기록 보존)
+   ══════════════════════════════════════════════════════════════ */
+const SANCT_REQ = {
+  ludra:   { name: '루드라', lv: 45, cp: 1500, legacyIlvl: 2700 },
+  erosion: { name: '침식',   lv: 45, cp: 2000, legacyIlvl: 3500 },
+  muspell: { name: '무스펠', lv: 45, cp: 3800, legacyIlvl: 4300 },
+};
+const MUSPELL_DIFFS = [
+  { key: 'easy',   label: '쉬움',   cp: 3800 },
+  { key: 'normal', label: '보통',   cp: 4000 },
+  { key: 'hard',   label: '어려움', cp: 4500 },
+];
+function _cpK(stored) { const v = stored / 10; return (Number.isInteger(v) ? v : v.toFixed(1)) + 'k'; }
+function _sanctLegacy(ch) { return !!ch && ch.combat_power === undefined; }
+function sanctOpen(ch, key) {
+  const r = SANCT_REQ[key];
+  if (!ch || !r) return false;
+  if (_sanctLegacy(ch)) return (ch.item_level || 0) >= r.legacyIlvl;
+  return getCharLevel(ch) >= r.lv && (ch.combat_power || 0) >= r.cp;
+}
+// 잠금 칩 글자 (다른 항목과 같은 폭 유지: 전투력만) / 툴팁·배지용 전체 사유
+function sanctLockChip(key) { return `${_cpK(SANCT_REQ[key].cp)}↑`; }
+function sanctReqText(key) { const r = SANCT_REQ[key]; return `Lv.${r.lv} · ${_cpK(r.cp)}↑`; }
+function sanctLockReason(ch, key) {
+  const r = SANCT_REQ[key];
+  const lvOk = getCharLevel(ch) >= r.lv, cpOk = (ch.combat_power || 0) >= r.cp;
+  if (!lvOk && !cpOk) return `Lv.${r.lv} · ${_cpK(r.cp)}↑`;
+  if (!lvOk) return `Lv.${r.lv}↑`;
+  return `${_cpK(r.cp)}↑`;
+}
+
+/* ══════════════════════════════════════════════════════════════
    비탄 (작업본38) — 성역의 네 번째 던전
-   · 입장컷: 레벨 50 + 난이도별 템레벨 (쉬움 5800 / 보통 6000 / 어려움 6200)
+   · 입장컷: 레벨 50 + 난이도별 전투력 (쉬움 700k / 보통 750k / 어려움 800k)
    · 저장: weekly_tasks.bitan_diff  ('easy' | 'normal' | 'hard' | null)
      값이 있으면 그 난이도로 클리어한 것 — 별도 done 플래그를 두지 않아 어긋날 일이 없다.
    · 클릭 흐름: 비탄 버튼 → 난이도 모달 → 난이도 클릭 → "비탄(보통)" + 초록 채움
    ══════════════════════════════════════════════════════════════ */
 const BITAN_LEVEL_REQ = 50;
 const BITAN_DIFFS = [
-  { key: 'easy',   label: '쉬움',   ilvl: 5800 },
-  { key: 'normal', label: '보통',   ilvl: 6000 },
-  { key: 'hard',   label: '어려움', ilvl: 6200 },
+  { key: 'easy',   label: '쉬움',   cp: 7000, legacyIlvl: 5800 },
+  { key: 'normal', label: '보통',   cp: 7500, legacyIlvl: 6000 },
+  { key: 'hard',   label: '어려움', cp: 8000, legacyIlvl: 6200 },
 ];
-const BITAN_MIN_ILVL = BITAN_DIFFS[0].ilvl;
+const BITAN_MIN_CP = BITAN_DIFFS[0].cp;
 
-// 해당 난이도에 들어갈 수 있는가 (레벨 50 + 난이도별 템레벨)
+// 해당 난이도에 들어갈 수 있는가 (레벨 50 + 난이도별 전투력 / 전투력 필드 없는 과거 스냅샷은 템레벨)
 function bitanDiffOpen(char, diff) {
   if (!char || !diff) return false;
-  return getCharLevel(char) >= BITAN_LEVEL_REQ && (char.item_level || 0) >= diff.ilvl;
+  if (getCharLevel(char) < BITAN_LEVEL_REQ) return false;
+  if (_sanctLegacy(char)) return (char.item_level || 0) >= diff.legacyIlvl;
+  return (char.combat_power || 0) >= diff.cp;
 }
 // 제일 낮은 난이도(쉬움)라도 열려 있으면 비탄 입장 가능
 function bitanEligible(char) {
   return bitanDiffOpen(char, BITAN_DIFFS[0]);
 }
-// 성역 보드 잠금 칩 — 다른 항목(2700↑·3500↑·4300↑)과 같은 폭을 지키려고 템레벨만 적는다.
+// 성역 보드 잠금 칩 — 다른 항목과 같은 폭을 지키려고 전투력만 적는다.
 // 레벨 미달 사유는 툴팁으로 안내.
 function bitanLockChip() {
-  return `${BITAN_MIN_ILVL}↑`;
+  return `${_cpK(BITAN_MIN_CP)}↑`;
 }
 // 입장컷 미달 사유 (상세뷰 배지·툴팁용) — 시련의 trialLockReason 과 같은 규칙
 function bitanLockReason(char) {
   const lvOk = getCharLevel(char) >= BITAN_LEVEL_REQ;
-  const ilOk = (char.item_level || 0) >= BITAN_MIN_ILVL;
-  if (!lvOk && !ilOk) return `Lv.${BITAN_LEVEL_REQ} · ${BITAN_MIN_ILVL}↑`;
+  const cpOk = (char.combat_power || 0) >= BITAN_MIN_CP;
+  if (!lvOk && !cpOk) return `Lv.${BITAN_LEVEL_REQ} · ${_cpK(BITAN_MIN_CP)}↑`;
   if (!lvOk) return `Lv.${BITAN_LEVEL_REQ}↑`;
-  return `${BITAN_MIN_ILVL}↑`;
+  return `${_cpK(BITAN_MIN_CP)}↑`;
 }
 // 이번 주 저장된 난이도 객체 (미완이면 null)
 function bitanDiffOf(charId) {
@@ -16303,7 +16341,7 @@ function bitanLabel(charId) {
 // 미니닷 1칸 (입장 불가면 성역 다른 항목과 같은 일자 바)
 function bitanDot(char, wt) {
   if (!bitanEligible(char)) {
-    return `<div class="mini-dot-bar" title="성역 - 비탄 (Lv.${BITAN_LEVEL_REQ} · 템 ${BITAN_MIN_ILVL}↑ 필요)"></div>`;
+    return `<div class="mini-dot-bar" title="성역 - 비탄 (Lv.${BITAN_LEVEL_REQ} · ${_cpK(BITAN_MIN_CP)}↑ 필요)"></div>`;
   }
   const d = bitanDiffOf(char.id);
   return `<div class="mini-dot ${d ? 'done-weekly' : ''}" title="성역 - 비탄${d ? ` (${d.label} 완료)` : ''}"></div>`;
@@ -16317,7 +16355,7 @@ function openBitanModal(charId) {
   const char = allChars.find(c => c.id === charId);
   if (!char || char.resting) return;
   if (!bitanEligible(char)) {
-    showToast(`비탄은 Lv.${BITAN_LEVEL_REQ} · 템레벨 ${BITAN_MIN_ILVL} 이상부터 들어갈 수 있어요`);
+    showToast(`비탄은 Lv.${BITAN_LEVEL_REQ} · 전투력 ${_cpK(BITAN_MIN_CP)} 이상부터 들어갈 수 있어요`);
     return;
   }
 
@@ -16325,7 +16363,7 @@ function openBitanModal(charId) {
   const cur = bitanDiffOf(charId);
 
   const charEl = document.getElementById('bitan-modal-char');
-  if (charEl) charEl.textContent = `${char.name || '—'} · Lv.${getCharLevel(char)} · 템 ${char.item_level || 0}`;
+  if (charEl) charEl.textContent = `${char.name || '—'} · Lv.${getCharLevel(char)} · ${formatCp(char.combat_power || 0)}`;
 
   const optsEl = document.getElementById('bitan-modal-opts');
   if (optsEl) {
@@ -16333,9 +16371,9 @@ function openBitanModal(charId) {
       // 입장컷 미달 난이도 — 비활성 + 연한 dashed 칩으로 왜 못 고르는지 보여준다
       if (!bitanDiffOpen(char, d)) {
         return `<button type="button" class="bitan-opt locked" disabled
-          title="템레벨 ${d.ilvl} 이상부터 입장 가능">
+          title="전투력 ${_cpK(d.cp)} 이상부터 입장 가능">
           <span class="bitan-opt-name">${d.label}</span>
-          <span class="bitan-opt-lock">템 ${d.ilvl}↑</span>
+          <span class="bitan-opt-lock">${_cpK(d.cp)}↑</span>
         </button>`;
       }
       const on = !!cur && cur.key === d.key;
@@ -16343,7 +16381,7 @@ function openBitanModal(charId) {
         onclick="setBitanDiff('${charId}','${d.key}')"
         title="비탄 ${d.label} 완료로 기록">
         <span class="bitan-opt-name">${d.label}${on ? ' ✓' : ''}</span>
-        <span class="bitan-opt-req">템 ${d.ilvl}↑</span>
+        <span class="bitan-opt-req">${_cpK(d.cp)}↑</span>
       </button>`;
     }).join('');
   }
@@ -16372,7 +16410,7 @@ async function setBitanDiff(charId, diffKey) {
   const char = allChars.find(c => c.id === charId);
   const d = diffKey ? (BITAN_DIFFS.find(x => x.key === diffKey) || null) : null;
   if (diffKey && !d) return;
-  if (d && !bitanDiffOpen(char, d)) { showToast(`템레벨 ${d.ilvl} 이상부터 들어갈 수 있어요`); return; }
+  if (d && !bitanDiffOpen(char, d)) { showToast(`전투력 ${_cpK(d.cp)} 이상부터 들어갈 수 있어요`); return; }
 
   closeBitanModal();
   await toggleWeekly(charId, 'bitan_diff', d ? d.key : null, getWeekStart());
@@ -16395,10 +16433,10 @@ function renderSanctuaryPage() {
 
   // 오너별 카드 빌더
   const buildOwnerCard = (owner) => {
-    // 두 항목 모두 자격 미달(템 2700 미만)인 캐릭은 목록에서 제외
+    // 루드라(최저 기준)도 못 들어가는 캐릭은 목록에서 제외
     const ownerChars = allChars
       .filter(c => c.owner === owner)
-      .filter(c => (c.item_level || 0) >= 2700)
+      .filter(c => sanctOpen(c, 'ludra'))
       .slice()
       .sort((a, b) => slotOrder(a) - slotOrder(b));
 
@@ -16406,24 +16444,22 @@ function renderSanctuaryPage() {
     let total = 0, done = 0;
     ownerChars.forEach(ch => {
       if (ch.resting) return;
-      const ilvl = ch.item_level || 0;
       const wt = weeklyTasks[ch.id] || {};
-      if (ilvl >= 2700) { total++; if (wt.ludra_done) done++; }
-      if (ilvl >= 3500) { total++; if (wt.erosion_done) done++; }
-      if (ilvl >= 4300) { total++; if (wt.muspell_done) done++; }
+      if (sanctOpen(ch, 'ludra')) { total++; if (wt.ludra_done) done++; }
+      if (sanctOpen(ch, 'erosion')) { total++; if (wt.erosion_done) done++; }
+      if (sanctOpen(ch, 'muspell')) { total++; if (wt.muspell_done) done++; }
       if (bitanEligible(ch)) { total++; if (wt.bitan_diff) done++; }
     });
 
     let rows = '';
     if (ownerChars.length === 0) {
-      rows = `<div class="sanctuary-empty">자격 캐릭터 없어요<br><span style="font-size:0.7rem;opacity:0.7">템레벨 2700 이상부터</span></div>`;
+      rows = `<div class="sanctuary-empty">자격 캐릭터 없어요<br><span style="font-size:0.7rem;opacity:0.7">Lv.45 · 전투력 150k 이상부터</span></div>`;
     } else {
       ownerChars.forEach(ch => {
-        const ilvl = ch.item_level || 0;
         const wt = weeklyTasks[ch.id] || {};
-        const ludraLocked = ilvl < 2700;
-        const erosionLocked = ilvl < 3500;
-        const muspellLocked = ilvl < 4300;
+        const ludraLocked = !sanctOpen(ch, 'ludra');
+        const erosionLocked = !sanctOpen(ch, 'erosion');
+        const muspellLocked = !sanctOpen(ch, 'muspell');
         const ludraDone = !!wt.ludra_done;
         const erosionDone = !!wt.erosion_done;
         const muspellDone = !!wt.muspell_done;
@@ -16440,21 +16476,21 @@ function renderSanctuaryPage() {
 
         // 자격 충족: pill 토글 / 미달: dashed lock 칩 (동일 폭 유지)
         const ludraCell = ludraLocked
-          ? `<span class="sanctuary-lock" title="템 2700 이상 필요">2700↑</span>`
+          ? `<span class="sanctuary-lock" title="${sanctReqText('ludra')} 필요 — 지금 ${sanctLockReason(ch,'ludra')} 부족">${sanctLockChip('ludra')}</span>`
           : `<button class="sanctuary-toggle ${ludraDone?'done':''}"
               ${isResting?'disabled':''}
               onclick="toggleWeekly('${ch.id}','ludra_done',${!ludraDone},'${week}')"
               title="성역 - 루드라${ludraDone?' (완료)':''}">루드라</button>`;
 
         const erosionCell = erosionLocked
-          ? `<span class="sanctuary-lock" title="템 3500 이상 필요">3500↑</span>`
+          ? `<span class="sanctuary-lock" title="${sanctReqText('erosion')} 필요 — 지금 ${sanctLockReason(ch,'erosion')} 부족">${sanctLockChip('erosion')}</span>`
           : `<button class="sanctuary-toggle ${erosionDone?'done':''}"
               ${isResting?'disabled':''}
               onclick="toggleWeekly('${ch.id}','erosion_done',${!erosionDone},'${week}')"
               title="성역 - 침식${erosionDone?' (완료)':''}">침식</button>`;
 
         const muspellCell = muspellLocked
-          ? `<span class="sanctuary-lock" title="템 4300 이상 필요">4300↑</span>`
+          ? `<span class="sanctuary-lock" title="무스펠 쉬움 ${_cpK(3800)} / 보통 ${_cpK(4000)} / 어려움 ${_cpK(4500)} (Lv.45) — 지금 ${sanctLockReason(ch,'muspell')} 부족">${sanctLockChip('muspell')}</span>`
           : `<button class="sanctuary-toggle ${muspellDone?'done':''}"
               ${isResting?'disabled':''}
               onclick="toggleWeekly('${ch.id}','muspell_done',${!muspellDone},'${week}')"
@@ -16462,7 +16498,7 @@ function renderSanctuaryPage() {
 
         // 비탄 — 클릭하면 바로 완료가 아니라 난이도 모달을 먼저 띄운다
         const bitanCell = bitanLocked
-          ? `<span class="sanctuary-lock" title="성역 - 비탄 (Lv.${BITAN_LEVEL_REQ} · 템 ${BITAN_MIN_ILVL}↑ 필요) — 지금 ${bitanLockReason(ch)}">${bitanLockChip()}</span>`
+          ? `<span class="sanctuary-lock" title="성역 - 비탄 (Lv.${BITAN_LEVEL_REQ} · ${_cpK(BITAN_MIN_CP)}↑ 필요) — 지금 ${bitanLockReason(ch)} 부족">${bitanLockChip()}</span>`
           : `<button class="sanctuary-toggle ${bitanCur?'done':''}"
               ${isResting?'disabled':''}
               onclick="openBitanModal('${ch.id}')"
@@ -16471,7 +16507,7 @@ function renderSanctuaryPage() {
         const charClass = (ch.class || '').toString();
         const metaParts = [];
         if (charClass) metaParts.push(escapeHtml(charClass));
-        metaParts.push(`템 ${ilvl}`);
+        metaParts.push(`Lv.${getCharLevel(ch)}`, formatCp(ch.combat_power || 0));
         const metaHtml = metaParts.join(' · ');
 
         const restTag = isResting
@@ -16510,11 +16546,10 @@ function renderSanctuaryPage() {
   let totalAll = 0, doneAll = 0;
   allChars.forEach(ch => {
     if (ch.resting) return;
-    const ilvl = ch.item_level || 0;
     const wt = weeklyTasks[ch.id] || {};
-    if (ilvl >= 2700) { totalAll++; if (wt.ludra_done) doneAll++; }
-    if (ilvl >= 3500) { totalAll++; if (wt.erosion_done) doneAll++; }
-    if (ilvl >= 4300) { totalAll++; if (wt.muspell_done) doneAll++; }
+    if (sanctOpen(ch, 'ludra')) { totalAll++; if (wt.ludra_done) doneAll++; }
+    if (sanctOpen(ch, 'erosion')) { totalAll++; if (wt.erosion_done) doneAll++; }
+    if (sanctOpen(ch, 'muspell')) { totalAll++; if (wt.muspell_done) doneAll++; }
     if (bitanEligible(ch)) { totalAll++; if (wt.bitan_diff) doneAll++; }
   });
   const pctAll = totalAll > 0 ? Math.round((doneAll / totalAll) * 100) : 0;
@@ -16534,22 +16569,22 @@ function renderSanctuaryPage() {
           <span class="sanctuary-criteria-item">
             <span class="sanctuary-criteria-dot"></span>
             <span class="sanctuary-criteria-name">루드라</span>
-            <span>템 2700↑</span>
+            <span>Lv.45 · 150k↑</span>
           </span>
           <span class="sanctuary-criteria-item erosion">
             <span class="sanctuary-criteria-dot"></span>
             <span class="sanctuary-criteria-name">침식</span>
-            <span>템 3500↑</span>
+            <span>Lv.45 · 200k↑</span>
           </span>
           <span class="sanctuary-criteria-item muspell">
             <span class="sanctuary-criteria-dot"></span>
             <span class="sanctuary-criteria-name">무스펠</span>
-            <span>템 4300↑</span>
+            <span>Lv.45 · 380 / 400 / 450k↑</span>
           </span>
           <span class="sanctuary-criteria-item bitan">
             <span class="sanctuary-criteria-dot"></span>
             <span class="sanctuary-criteria-name">비탄</span>
-            <span>Lv.50 · 템 5800 / 6000 / 6200</span>
+            <span>Lv.50 · 700 / 750 / 800k↑</span>
           </span>
         </div>
         <div class="sanctuary-header-progress">
