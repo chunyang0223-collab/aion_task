@@ -68,6 +68,7 @@
   --color-owner-츄츄: #b06040;  /* fallback — DB 로딩 후 덮어씀 */
   --shadow-inset: inset 0 1px 2px rgba(160,150,140,0.05);
   --fav-bg: #f9eccf;   /* 즐겨찾기 캐릭 카드 배경 (기본 스킨) — 버터 */
+  --danger-text: #c0392b;   /* 경고 글자색 — 흰/크림 배경에서 읽히는 빨강 */
 }
 
 /* ══ GLC (glcpatti) skin — token overrides, active when <html class="skin-glc"> ══ */
@@ -6065,6 +6066,18 @@ html.skin-glc .abyss-matrix-row:hover, html.skin-glc .sanctuary-row:hover { back
 .deva-chip:hover { border-color: var(--text-sub); }
 .deva-chip.premium.on { background: var(--lavender-light); border-color: var(--lavender); color: var(--text); }
 .deva-chip.xp.on { background: var(--sage-light); border-color: var(--sage); color: var(--text); }
+/* 경험치 일부만 달성 — --p(%) 만큼만 연두색으로 칠함 */
+.deva-chip.xp.part { border-color: var(--sage); color: var(--text); background: linear-gradient(90deg, var(--sage-light) var(--p, 0%), var(--surface) var(--p, 0%)); }
+.deva-chip.xp { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+.deva-chip.dxp-big { min-width: 110px; font-size: 0.9rem; padding: 8px 18px; cursor: default; }
+.dxp-prev { display: flex; justify-content: center; margin: 12px 0; }
+.dxp-nrow { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.dxp-nrow input { flex: 1; min-width: 0; font: inherit; font-size: 1rem; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--surface2); color: var(--text); text-align: right; }
+.dxp-nrow span { font-size: 0.8rem; color: var(--text-sub); white-space: nowrap; }
+#dxp-rng { width: 100%; accent-color: var(--sage); margin: 2px 0 10px; }
+.dxp-q { display: flex; gap: 6px; margin-bottom: 12px; }
+.dxp-q button { flex: 1; font: inherit; font-size: 0.78rem; padding: 7px 0; border-radius: 999px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; }
+.dxp-q button:hover { border-color: var(--text-sub); }
 /* 체크(✓) 유무와 무관하게 칩 폭 고정 → 줄마다 세그먼트 정렬 유지 (작업본9) */
 .deva-chip.xp { min-width: 60px; text-align: center; }
 .deva-chip.dim { opacity: 0.45; }
@@ -6130,7 +6143,15 @@ html.skin-glc .abyss-matrix-row:hover, html.skin-glc .sanctuary-row:hover { back
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.deva-manage-price { font-size: 0.72rem; color: var(--text-sub); }
+.deva-manage-price { font-size: 0.72rem; color: var(--text-sub); white-space: nowrap; }
+/* 패스 이름 + 남은 기간 + 가격 한 덩어리 (칩은 오른쪽) */
+.deva-manage-title { flex: 1; min-width: 120px; display: flex; align-items: baseline; gap: 10px; }
+.deva-manage-title .deva-manage-name { flex: 0 1 auto; min-width: 0; }
+.deva-remain { font-size: 0.74rem; color: var(--text-sub); white-space: nowrap; flex: none; font-variant-numeric: tabular-nums; }
+.deva-remain.urgent { color: var(--danger-text); font-weight: 600; }
+.deva-form-hint { font-size: 0.7rem; color: var(--text-sub); margin-top: 4px; }
+.deva-form-clear { margin-top: 6px; font-size: 0.72rem; color: var(--text-sub); background: none; border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; cursor: pointer; }
+.deva-form-clear:hover { color: var(--text); border-color: var(--text-sub); }
 .deva-manage-row .deva-card-actions { display: inline-flex; gap: 6px; flex: none; }
 /* 패스 순서 변경 버튼 (작업본26) — devaPasses 배열 순서가 관리목록·캐릭터블록 순서를 함께 결정 */
 .deva-move { display: inline-flex; gap: 4px; flex: none; margin-right: 4px; }
@@ -7046,7 +7067,36 @@ select.ctodo-select {
       <label class="deva-form-label" for="deva-pass-price">프리미엄 가격 (선택)</label>
       <input type="text" id="deva-pass-price" class="deva-form-input" placeholder="모르면 비워두고 나중에 수정" maxlength="20" onkeydown="if(event.key==='Enter')saveDevaPassModal()">
     </div>
+    <div class="deva-form-field">
+      <label class="deva-form-label" for="deva-pass-end">기간 — 종료 일시 (선택)</label>
+      <input type="datetime-local" id="deva-pass-end" class="deva-form-input">
+      <div class="deva-form-hint">이 시각까지 남은 시간이 패스 이름 옆에 표시돼요</div>
+      <button type="button" class="deva-form-clear" onclick="document.getElementById('deva-pass-end').value=''">기간 지우기</button>
+    </div>
+    <div class="deva-form-field">
+      <label class="deva-form-label" for="deva-pass-exp">주간 경험치 (선택)</label>
+      <input type="text" id="deva-pass-exp" class="deva-form-input" inputmode="numeric" placeholder="예: 10000" maxlength="9" autocomplete="off" onkeydown="if(event.key==='Enter')saveDevaPassModal()">
+      <div class="deva-form-hint">입력하면 EXP 칩을 꾹 눌러서 캐릭터별 진행량을 정할 수 있어요</div>
+    </div>
     <button class="deva-form-save" onclick="saveDevaPassModal()">저장</button>
+  </div>
+</div>
+
+<!-- 데바패스 EXP 진행량 창 (꾹 누르기) -->
+<div id="dxp-overlay" class="alarm-overlay" onclick="closeDevaXpSheet(event)">
+  <div class="alarm-modal" style="max-width:340px" onclick="event.stopPropagation()">
+    <button class="alarm-close" onclick="closeDevaXpSheet()" aria-label="닫기">×</button>
+    <div class="alarm-modal-title" id="dxp-title"></div>
+    <div class="alarm-modal-desc" id="dxp-desc"></div>
+    <div class="dxp-prev"><button type="button" class="deva-chip xp dxp-big" id="dxp-pv" tabindex="-1"></button></div>
+    <div class="dxp-nrow"><input type="text" id="dxp-num" inputmode="numeric" autocomplete="off" aria-label="경험치"><span id="dxp-of"></span></div>
+    <input type="range" id="dxp-rng" min="0" aria-label="게이지">
+    <div class="dxp-q">
+      <button type="button" onclick="setDevaXpDraft(0)">0</button>
+      <button type="button" onclick="setDevaXpDraft(Math.round(_dxp.goal/2))">절반</button>
+      <button type="button" onclick="setDevaXpDraft(_dxp.goal)">완료</button>
+    </div>
+    <button class="deva-form-save" onclick="applyDevaXpSheet()">적용</button>
   </div>
 </div>
 
@@ -9875,7 +9925,7 @@ function _todoWeeklyCol(owner, ctx) {
       const remain = passes.filter(p => {
         const f = (typeof _devaFlags === 'function') ? _devaFlags(c, p.id) : { basic: false, premium: false };
         const owned = f.basic || f.premium;
-        const xpDone = !!((ctx.wtOf(c.id).deva_xp || {})[p.id]);
+        const xpDone = _devaXpInfo((ctx.wtOf(c.id).deva_xp || {})[p.id], p).done;
         return owned && !xpDone;
       }).map(p => escapeHtml(p.name));
       if (remain.length) devaItems.push(_todoLine(`${_nm(c)} - ${remain.join(', ')}`, `openDevaFocus('${c.id}')`));
@@ -13914,13 +13964,83 @@ function _devaChars() {
   return allChars.filter(c => !c.resting);   // 휴식 캐릭터는 아예 노출 X
 }
 
-// 구매 상태: deva_premium[passId] = 'basic' | 'premium' | 'both' (레거시 true = 'premium'), 키 없음 = 미구매
+// 구매 상태: deva_premium[passId] = 'basic' | 'premium' | 'both' (레거시 true = 'premium')
+//   'none' = 미구매를 직접 눌러 체크한 상태 / 키 없음 = 아무것도 선택 안 한 상태(미선택)
 function _devaFlags(c, pid) {
   const v = (c.deva_premium || {})[pid];
-  if (v === true || v === 'premium') return { basic: false, premium: true };
-  if (v === 'basic') return { basic: true, premium: false };
-  if (v === 'both') return { basic: true, premium: true };
-  return { basic: false, premium: false };
+  if (v === true || v === 'premium') return { basic: false, premium: true, none: false };
+  if (v === 'basic') return { basic: true, premium: false, none: false };
+  if (v === 'both') return { basic: true, premium: true, none: false };
+  if (v === 'none') return { basic: false, premium: false, none: true };
+  return { basic: false, premium: false, none: false };
+}
+
+// ── 패스 남은 기간 (pass.endAt = 종료 시각 epoch ms) ──
+function _devaNowMs() { return Date.now() + (typeof _timeOffset === 'number' ? _timeOffset : 0); }
+function _devaRemainInfo(endAt) {
+  const ms = endAt - _devaNowMs();
+  if (ms <= 0) return { text: '기간 종료', urgent: true };
+  const d = Math.floor(ms / 86400000);
+  const h = Math.floor((ms % 86400000) / 3600000);
+  const m = Math.floor((ms % 3600000) / 60000);
+  const text = d > 0 ? `${d}일 ${h}시간 ${m}분 남음` : (h > 0 ? `${h}시간 ${m}분 남음` : `${m}분 남음`);
+  return { text, urgent: ms < 8 * 86400000 };   // 8일 미만이면 빨간색
+}
+function _devaRemainHtml(pass) {
+  if (!pass || !pass.endAt) return '';
+  const r = _devaRemainInfo(pass.endAt);
+  return `<span class="deva-remain${r.urgent ? ' urgent' : ''}" data-end="${pass.endAt}" title="종료 ${new Date(pass.endAt).toLocaleString('ko-KR')}">${r.text}</span>`;
+}
+// 화면을 다시 그리지 않고 글자만 갱신 (서버 호출 없음)
+function _devaTickRemain() {
+  document.querySelectorAll('.deva-remain[data-end]').forEach(el => {
+    const r = _devaRemainInfo(Number(el.dataset.end));
+    if (el.textContent !== r.text) el.textContent = r.text;
+    el.classList.toggle('urgent', r.urgent);
+  });
+}
+// 기간(endAt)을 설정한 패스는 기간이 지나면 자동 삭제 — 기간 없는 패스는 그대로 유지.
+//   세계시간 동기화가 끝난 뒤에만 판단 (PC 시계가 틀려서 일찍 지워지는 것 방지)
+let _devaPurging = false;
+async function _devaPurgeExpired() {
+  if (_devaPurging || currentActor === 'guest' || _timeSynced !== true) return;
+  const now = _devaNowMs();
+  const keep = devaPasses.filter(p => !(p.endAt && p.endAt <= now));
+  if (keep.length === devaPasses.length) return;
+  _devaPurging = true;
+  const prev = devaPasses;
+  devaPasses = keep;
+  const ok = await saveDevaPasses();
+  if (!ok) devaPasses = prev;   // 저장 실패 → 되돌리고 다음 주기에 재시도
+  _devaPurging = false;
+  if (document.getElementById('deva-page')?.classList.contains('active')) renderDevaPage();
+  refreshTodoIfVisible();
+}
+setInterval(() => { _devaTickRemain(); _devaPurgeExpired(); }, 30000);
+// ── 주간 경험치 (패스 등록 시 pass.exp = 주간 목표) ──
+//   weekly_tasks.deva_xp[passId]: true = 완료 / 숫자 = 목표 미만 진행량 / 없음 = 미시작. 옛 true 기록은 그대로 완료.
+function _devaXpInfo(raw, pass) {
+  const goal = pass && Number(pass.exp) > 0 ? Number(pass.exp) : 0;
+  if (raw === true) return { v: goal, goal, done: true, part: false, p: 100 };
+  const n = Number(raw);
+  if (!(n > 0)) return { v: 0, goal, done: false, part: false, p: 0 };
+  if (!goal || n >= goal) return { v: goal || n, goal, done: true, part: false, p: 100 };
+  return { v: n, goal, done: false, part: true, p: Math.round(n / goal * 100) };
+}
+function _devaK(n) { return n >= 1000 ? (Math.round(n / 100) / 10).toString().replace(/\.0$/, '') + 'k' : String(n); }
+function _devaNum(n) { return Number(n).toLocaleString('ko-KR'); }
+// 칩 한 개 칠하기 (v = 진행량, goal = 목표)
+function _devaPaintChip(el, v, goal) {
+  el.classList.remove('on', 'part');
+  el.style.removeProperty('--p');
+  if (v >= goal) { el.classList.add('on'); el.textContent = '✓ EXP'; }
+  else if (v > 0) { el.classList.add('part'); el.style.setProperty('--p', Math.round(v / goal * 100) + '%'); el.textContent = _devaK(v); }
+  else el.textContent = 'EXP';
+}
+function _devaEndToInput(ms) {
+  if (!ms) return '';
+  const d = new Date(ms); const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function renderDevaPage() {
@@ -13959,7 +14079,7 @@ function _devaManageCard(isGuest) {
   const chars = _devaChars();
   const rows = devaPasses.map((pass, idx) => {
     const pid = pass.id;
-    const xpOn = c => !!(((weeklyTasks[c.id] || {}).deva_xp || {})[pid]);
+    const xpOn = c => _devaXpInfo(((weeklyTasks[c.id] || {}).deva_xp || {})[pid], pass).done;
     const bCnt = chars.filter(c => _devaFlags(c, pid).basic).length;
     const pCnt = chars.filter(c => _devaFlags(c, pid).premium).length;
     // 구매(기본 또는 프리미엄) 캐릭 기준으로 주간 EXP 집계 — 미구매는 분모에서 제외
@@ -13976,8 +14096,11 @@ function _devaManageCard(isGuest) {
         <button class="deva-icon-btn" title="삭제" aria-label="패스 삭제" onclick="deleteDevaPass('${pid}', this)">🗑</button>
       </span>`;
     return `<div class="deva-manage-row">
-      <span class="deva-manage-name" title="${escapeHtml(pass.name)}">${escapeHtml(pass.name)}</span>
-      ${pass.price ? `<span class="deva-manage-price">프리미엄 ${escapeHtml(pass.price)}</span>` : ''}
+      <span class="deva-manage-title">
+        <span class="deva-manage-name" title="${escapeHtml(pass.name)}">${escapeHtml(pass.name)}</span>
+        ${_devaRemainHtml(pass)}
+        ${pass.price ? `<span class="deva-manage-price">프리미엄 ${escapeHtml(pass.price)}</span>` : ''}
+      </span>
       <span class="deva-stat-chip">기본 ${bCnt}</span>
       <span class="deva-stat-chip">프리미엄 ${pCnt}</span>
       <span class="deva-stat-chip${owned && xCnt === owned ? ' full' : ''}">주간 EXP ${xCnt}/${owned}</span>
@@ -14000,29 +14123,36 @@ function _devaPassRow(c, p) {
   const pid = p.id;
   const f = _devaFlags(c, pid);
   const noneOn = !f.basic && !f.premium;
-  const xOn = !!(((weeklyTasks[c.id] || {}).deva_xp || {})[pid]);
+  const xi = _devaXpInfo(((weeklyTasks[c.id] || {}).deva_xp || {})[pid], p);
+  const xCls = xi.done ? ' on' : (xi.part ? ' part' : '');
+  const xLabel = xi.done ? '✓ EXP' : (xi.part ? _devaK(xi.v) : 'EXP');
+  const xTip = xi.goal ? `${_devaNum(xi.v)} / ${_devaNum(xi.goal)} — 꾹 눌러서 진행량 입력` : '이번 주 경험치 제한 달성 여부';
   return `<div class="deva-char-row">
     <span class="deva-char-name" title="${escapeHtml(p.name)}">${escapeHtml(p.name)}</span>
     <span class="deva-seg" title="구매 상태 — 기본·프리미엄은 동시 선택 가능">
-      <button class="deva-seg-btn t-none${noneOn ? ' on' : ''}" onclick="setDevaBuy('${c.id}','${pid}','none')">미구매</button>
+      <button class="deva-seg-btn t-none${f.none ? ' on' : ''}" onclick="setDevaBuy('${c.id}','${pid}','none')">미구매</button>
       <button class="deva-seg-btn t-basic${f.basic ? ' on' : ''}" onclick="setDevaBuy('${c.id}','${pid}','basic')">기본</button>
       <button class="deva-seg-btn t-premium${f.premium ? ' on' : ''}" onclick="setDevaBuy('${c.id}','${pid}','premium')">프리미엄</button>
     </span>
-    <button class="deva-chip xp${xOn ? ' on' : ''}${noneOn ? ' dim' : ''}" onclick="toggleDevaXp('${c.id}','${pid}')" title="이번 주 경험치 제한 달성 여부">${xOn ? '✓ ' : ''}EXP</button>
+    <button class="deva-chip xp${xCls}${noneOn ? ' dim' : ''}" data-dxp-c="${c.id}" data-dxp-p="${pid}"${xi.part ? ` style="--p:${xi.p}%"` : ''} title="${xTip}">${xLabel}</button>
   </div>`;
 }
 
-// 미구매/기본/프리미엄 설정 — 기본·프리미엄은 독립 토글(동시 가능), 미구매는 전체 해제
+// 미구매/기본/프리미엄 설정 — 기본·프리미엄은 독립 토글(동시 가능), 미구매는 직접 눌러야 체크(기본값 아님)
 async function setDevaBuy(charId, passId, kind) {
   if (currentActor === 'guest') return;
   const char = allChars.find(c => c.id === charId);
   if (!char) return;
   const f = _devaFlags(char, passId);
-  if (kind === 'none') { f.basic = false; f.premium = false; }
-  else f[kind] = !f[kind];
   const cur = { ...(char.deva_premium || {}) };
-  if (!f.basic && !f.premium) delete cur[passId];   // 둘 다 해제 → 미구매
-  else cur[passId] = (f.basic && f.premium) ? 'both' : (f.basic ? 'basic' : 'premium');
+  if (kind === 'none') {
+    // 미구매를 직접 눌러야만 'none' 저장 — 이미 눌린 상태에서 다시 누르면 선택 해제(미선택)
+    if (f.none) delete cur[passId]; else cur[passId] = 'none';
+  } else {
+    f[kind] = !f[kind];
+    if (!f.basic && !f.premium) delete cur[passId];   // 둘 다 해제 → 미선택
+    else cur[passId] = (f.basic && f.premium) ? 'both' : (f.basic ? 'basic' : 'premium');
+  }
   markSelfChange('characters', charId);
   const { error } = await sb.from('characters').update({ deva_premium: cur }).eq('id', charId);
   if (error) { showToast('저장 실패'); return; }
@@ -14030,13 +14160,12 @@ async function setDevaBuy(charId, passId, kind) {
   renderDevaPage();
 }
 
-async function toggleDevaXp(charId, passId) {
-  if (currentActor === 'guest') return;
+// val: true(완료) | 숫자(진행량) | null(삭제). weekly_tasks.deva_xp 한 칸만 바꿔 저장
+async function _devaWriteXp(charId, passId, val) {
   const week = getWeekStart();
   const existing = weeklyTasks[charId];
   const cur = { ...((existing && existing.deva_xp) || {}) };
-  const on = !cur[passId];
-  if (on) cur[passId] = true; else delete cur[passId];
+  if (val === null || val === undefined) delete cur[passId]; else cur[passId] = val;
   let error;
   if (existing) {
     markSelfChange('weekly_tasks', existing.id);
@@ -14049,16 +14178,106 @@ async function toggleDevaXp(charId, passId) {
     error = err;
     if (!error) weeklyTasks[charId] = data;
   }
-  if (error) { showToast('저장 실패'); return; }
+  return !error;
+}
+// 완료 여부가 바뀔 때만 로그 (진행량만 바뀌면 로그 없음)
+function _devaXpLog(charId, passId, wasDone, nowDone) {
   const char = allChars.find(c => c.id === charId);
-  if (char) {
-    const pass = devaPasses.find(p => p.id === passId);
-    const label = `데바패스-${pass ? pass.name : '?'} 주간EXP 완료`;
-    if (on) writeLog(char.owner, char.name, label, char.id, 'deva_xp_' + passId);
-    else deleteLog(char.id, 'deva_xp_' + passId);
-  }
+  if (!char || wasDone === nowDone) return;
+  const pass = devaPasses.find(p => p.id === passId);
+  if (nowDone) writeLog(char.owner, char.name, `데바패스-${pass ? pass.name : '?'} 주간EXP 완료`, char.id, 'deva_xp_' + passId);
+  else deleteLog(char.id, 'deva_xp_' + passId);
+}
+function _devaXpNow(charId, passId) {
+  const pass = devaPasses.find(p => p.id === passId);
+  return _devaXpInfo(((weeklyTasks[charId] || {}).deva_xp || {})[passId], pass);
+}
+// 짧게 누르기: 완료 ↔ 해제 (일부만 한 상태에서 누르면 완료)
+async function toggleDevaXp(charId, passId) {
+  if (currentActor === 'guest') return;
+  const wasDone = _devaXpNow(charId, passId).done;
+  const ok = await _devaWriteXp(charId, passId, wasDone ? null : true);
+  if (!ok) { showToast('저장 실패'); return; }
+  _devaXpLog(charId, passId, wasDone, !wasDone);
   renderDevaPage();
 }
+
+// ── 꾹 누르기: 경험치 진행량 창 (숫자 + 게이지, 조절하는 동안 칩이 바로 칠해짐) ──
+let _dxp = null;   // { cid, pid, goal, wasDone, draft }
+function openDevaXpSheet(cid, pid) {
+  if (currentActor === 'guest') return;
+  const pass = devaPasses.find(p => p.id === pid);
+  const char = allChars.find(c => c.id === cid);
+  if (!pass || !char) return;
+  if (!(Number(pass.exp) > 0)) { showToast('패스 수정(✎)에서 주간 경험치를 등록하면 꾹 눌러서 입력할 수 있어요'); return; }
+  const info = _devaXpNow(cid, pid);
+  _dxp = { cid, pid, goal: Number(pass.exp), wasDone: info.done, draft: 0 };
+  document.getElementById('dxp-title').textContent = `${char.name} · ${pass.name}`;
+  document.getElementById('dxp-desc').textContent = `주간 경험치 ${_devaNum(_dxp.goal)}까지`;
+  document.getElementById('dxp-of').textContent = `/ ${_devaNum(_dxp.goal)}`;
+  const r = document.getElementById('dxp-rng');
+  r.max = _dxp.goal; r.step = _dxp.goal >= 50000 ? 500 : (_dxp.goal >= 1000 ? 100 : 1);
+  setDevaXpDraft(info.v);
+  document.getElementById('dxp-overlay').classList.add('show');
+}
+function setDevaXpDraft(v) {
+  if (!_dxp) return;
+  v = Math.max(0, Math.min(_dxp.goal, Math.round(Number(v) || 0)));
+  _dxp.draft = v;
+  document.getElementById('dxp-rng').value = v;
+  const n = document.getElementById('dxp-num');
+  if (document.activeElement !== n) n.value = _devaNum(v);
+  _devaPaintChip(document.getElementById('dxp-pv'), v, _dxp.goal);
+  const el = document.querySelector(`.deva-chip.xp[data-dxp-c="${_dxp.cid}"][data-dxp-p="${_dxp.pid}"]`);
+  if (el) _devaPaintChip(el, v, _dxp.goal);   // 뒤쪽 실제 칩도 같이 칠해서 바로 확인
+}
+function closeDevaXpSheet(e) {
+  if (e && e.target !== e.currentTarget) return;   // 오버레이 직접 클릭만 닫힘
+  const ov = document.getElementById('dxp-overlay');
+  if (ov) ov.classList.remove('show');
+  if (_dxp) { _dxp = null; renderDevaPage(); }       // 취소 → 저장된 값으로 되돌려 다시 그림
+}
+async function applyDevaXpSheet() {
+  if (!_dxp) return;
+  const { cid, pid, goal, wasDone, draft } = _dxp;
+  const val = draft >= goal ? true : (draft > 0 ? draft : null);
+  const ok = await _devaWriteXp(cid, pid, val);
+  if (!ok) { showToast('저장 실패'); return; }
+  _devaXpLog(cid, pid, wasDone, draft >= goal);
+  document.getElementById('dxp-overlay').classList.remove('show');
+  _dxp = null;
+  renderDevaPage();
+}
+(function () {
+  const rng = document.getElementById('dxp-rng'), num = document.getElementById('dxp-num');
+  if (rng) rng.addEventListener('input', e => setDevaXpDraft(e.target.value));
+  if (num) {
+    num.addEventListener('input', () => setDevaXpDraft(num.value.replace(/[^0-9]/g, '')));
+    num.addEventListener('focus', () => { if (_dxp) { num.value = String(_dxp.draft); num.select(); } });
+    num.addEventListener('blur', () => { if (_dxp) num.value = _devaNum(_dxp.draft); });
+  }
+  // EXP 칩: 짧게 = 완료/해제, 꾹(0.45초) 또는 우클릭 = 진행량 창 (렌더가 innerHTML이라 문서 단위로 위임)
+  let t = null, fired = false, x = 0, y = 0;
+  const clear = () => { clearTimeout(t); t = null; };
+  const chipOf = e => e.target.closest && e.target.closest('.deva-chip.xp[data-dxp-c]');
+  document.addEventListener('pointerdown', e => {
+    const el = chipOf(e); if (!el) return;
+    fired = false; x = e.clientX; y = e.clientY; clear();
+    t = setTimeout(() => { fired = true; openDevaXpSheet(el.dataset.dxpC, el.dataset.dxpP); }, 450);
+  });
+  document.addEventListener('pointermove', e => { if (t && (Math.abs(e.clientX - x) > 10 || Math.abs(e.clientY - y) > 10)) clear(); });
+  ['pointerup', 'pointercancel'].forEach(n => document.addEventListener(n, clear));
+  document.addEventListener('contextmenu', e => {
+    const el = chipOf(e); if (!el) return;
+    e.preventDefault(); clear(); fired = true; openDevaXpSheet(el.dataset.dxpC, el.dataset.dxpP);
+  });
+  document.addEventListener('click', e => {
+    const el = chipOf(e); if (!el) return;
+    if (fired) { fired = false; return; }
+    toggleDevaXp(el.dataset.dxpC, el.dataset.dxpP);
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && _dxp) closeDevaXpSheet(); });
+})();
 
 // ── 패스 등록/수정 모달 ──
 function openDevaPassModal(passId) {
@@ -14068,6 +14287,8 @@ function openDevaPassModal(passId) {
   document.getElementById('deva-modal-title').textContent = pass ? '패스 수정' : '패스 등록';
   document.getElementById('deva-pass-name').value = pass ? (pass.name || '') : '';
   document.getElementById('deva-pass-price').value = pass ? (pass.price || '') : '';
+  document.getElementById('deva-pass-end').value = pass ? _devaEndToInput(pass.endAt) : '';
+  document.getElementById('deva-pass-exp').value = pass && pass.exp ? String(pass.exp) : '';
   document.getElementById('deva-modal-overlay').classList.add('show');
   setTimeout(() => { const i = document.getElementById('deva-pass-name'); if (i) i.focus(); }, 60);
 }
@@ -14080,12 +14301,25 @@ async function saveDevaPassModal() {
   if (currentActor === 'guest') return;
   const name = document.getElementById('deva-pass-name').value.trim();
   const price = document.getElementById('deva-pass-price').value.trim();
+  const endRaw = document.getElementById('deva-pass-end').value;
+  const endAt = endRaw ? new Date(endRaw).getTime() : null;
+  const expN = parseInt(document.getElementById('deva-pass-exp').value.replace(/[^0-9]/g, ''), 10);
+  const exp = expN > 0 ? expN : null;
   if (!name) { showToast('패스 이름을 입력해주세요'); return; }
+  if (endRaw && !Number.isFinite(endAt)) { showToast('기간 날짜를 확인해주세요'); return; }
+  if (endAt && endAt <= _devaNowMs()) { showToast('이미 지난 시각이에요 — 기간이 지난 패스는 자동 삭제돼요'); return; }
   if (_devaEditId) {
     const pass = devaPasses.find(p => p.id === _devaEditId);
-    if (pass) { pass.name = name; pass.price = price; }
+    if (pass) {
+      pass.name = name; pass.price = price;
+      if (endAt) pass.endAt = endAt; else delete pass.endAt;
+      if (exp) pass.exp = exp; else delete pass.exp;
+    }
   } else {
-    devaPasses.push({ id: 'dp' + Date.now(), name, price });
+    const np = { id: 'dp' + Date.now(), name, price };
+    if (endAt) np.endAt = endAt;
+    if (exp) np.exp = exp;
+    devaPasses.push(np);
   }
   const ok = await saveDevaPasses();
   if (!ok) { showToast('저장 실패'); await loadDevaPasses(); }
