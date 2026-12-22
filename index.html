@@ -11266,10 +11266,7 @@ function calcCompletionPct(char, dt, wt) {
   return total > 0 ? Math.round(done/total*100) : 0;
 }
 
-let _abyssCollapsed = (() => {   // 기본 접힘, 브라우저별 기억
-  try { const v = localStorage.getItem('abyssCollapsed'); return v === null ? true : v === '1'; }
-  catch (e) { return true; }
-})();
+let _abyssCollapsed = false;   // 항상 펼친 상태로 시작
 function toggleAbyssCollapsed() {
   _abyssCollapsed = !_abyssCollapsed;
   try { localStorage.setItem('abyssCollapsed', _abyssCollapsed ? '1' : '0'); } catch (e) {}
