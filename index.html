@@ -10507,6 +10507,7 @@ const NX_ICON = {
   memo:   nxSvg('<path d="M5 5h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-7l-4 3v-3H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/>'),
   pen:    nxSvg('<path d="M4 20l1-4L16 5l3 3L8 19z"/>'),
   plus:   nxSvg('<path d="M12 6v12M6 12h12"/>', 18),
+  adjust: nxSvg('<path d="M4 8h7M17 8h3M4 16h3M13 16h7"/><circle cx="14" cy="8" r="3"/><circle cx="10" cy="16" r="3"/>'),
   go:     nxSvg('<path d="M9 6l6 6-6 6"/>'),
 };
 const nxHeart = on => `<svg class="nx-ico" width="16" height="16" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 20 9.2C20 15 12 20 12 20z"/></svg>`;
@@ -10625,6 +10626,7 @@ function nxAbyssPanel() {
   const { text, urgent } = getCountdown();
   const chars = allChars.filter(c => !c.resting && c.name && ZONES.some(z => (c.item_level || 0) >= _abyssReq(z.layer)));
   const left = chars.reduce((n, c) => n + _todoAbyssUncleared(c).length, 0);
+  let rowCount = 0;
   const column = owner => {
     const list = chars.filter(c => c.owner === owner).sort((a, b) => slotOrder(a) - slotOrder(b));
     if (!list.length) return '';
@@ -10640,23 +10642,116 @@ function nxAbyssPanel() {
       }).join('');
       return `<div class="nx-abrow ${open ? '' : 'is-all'}">${nxName(c)}${cells}</div>`;
     }).join('');
+    rowCount = Math.max(rowCount, list.length);
     return `<div class="nx-abcol is-${NX_OWNER[owner]}"><div class="nx-abhead"><b>${owner}</b><span>${done}/${total} 완료</span></div>${rows}</div>`;
   };
+  const columns = _abyssCollapsed ? '' : OWNERS.map(column).join('');
   return `<section class="nx-panel nx-abyss" aria-label="어비스">
     <div class="nx-cardhead">
       <button type="button" class="nx-fold" aria-expanded="${!_abyssCollapsed}" onclick="toggleAbyssCollapsed()"><span class="nx-chev">${NX_ICON.go}</span><h3>어비스</h3></button>
       <span class="nx-war ${urgent ? 'is-soon' : ''}">남은 입장 ${left} · <span id="abyss-countdown">다음 전쟁까지 ${text}</span></span>
     </div>
-    ${_abyssCollapsed ? '' : chars.length ? `<div class="nx-abcols">${OWNERS.map(column).join('')}</div>` : '<p class="nx-meta">입장 가능한 캐릭이 없어요</p>'}
+    ${_abyssCollapsed ? '' : chars.length ? `<div class="nx-abcols" style="--rows:${rowCount}">${columns}</div>` : '<p class="nx-meta">입장 가능한 캐릭이 없어요</p>'}
   </section>`;
 }
+
+// ── 계정·어비스 묶음의 좌우 비율과 높이 조절 ──
+//   값은 #overview-content의 CSS 변수로만 넘긴다. 다시 그려도 유지되고, 글자가 잘리지 않는 한계는 CSS가 지킨다.
+const NX_SPLIT_KEY = 'overviewSplit', NX_SPLIT_DEFAULT = { ratio: .5, height: null };   // height: rem, null = 내용에 맞춤
+const NX_SPLIT_STACKED = window.matchMedia('(max-width:51.9rem)');
+const nxRem = () => parseFloat(getComputedStyle(document.documentElement).fontSize);
+function nxLoadSplit() {
+  try {
+    const { ratio, height } = JSON.parse(localStorage.getItem(NX_SPLIT_KEY)) || {};
+    return { ratio: ratio > 0 && ratio < 1 ? ratio : .5, height: height > 0 ? height : null };
+  } catch (e) { return { ...NX_SPLIT_DEFAULT }; }
+}
+let _split = nxLoadSplit();
+
+function nxLowerHead() {
+  return `<div class="nx-lowerhead"><h2 class="nx-sec">계정 카드 &amp; 어비스 회랑</h2>
+    <button type="button" class="nx-btn is-icon nx-adjopen" onclick="nxSplitOpen()" aria-label="계정과 어비스 크기 조절" title="좌우 비율·높이 조절">${NX_ICON.adjust}</button>
+    <span class="nx-adjbar"><span class="nx-meta" id="nx-split-text"></span><button type="button" class="nx-btn" onclick="nxSplitReset()">처음 비율</button><button type="button" class="nx-btn is-primary" onclick="nxSplitClose(true)">확인</button></span></div>`;
+}
+const nxSplitHandles = () => `<button type="button" class="nx-split is-x" role="separator" aria-orientation="vertical" aria-label="계정과 어비스 좌우 비율" title="끌어서 좌우 비율 조절" onpointerdown="nxSplitDrag(event,'x')" onkeydown="nxSplitKey(event,'x')"></button>
+  <button type="button" class="nx-split is-y" role="separator" aria-orientation="horizontal" aria-label="계정과 어비스 높이" title="끌어서 높이 조절" onpointerdown="nxSplitDrag(event,'y')" onkeydown="nxSplitKey(event,'y')"></button>`;
+
+function nxSyncSplit() {
+  const el = document.getElementById('overview-content'), accts = el.querySelector('.nx-accts');
+  if (!accts) return;
+  el.style.setProperty('--split', _split.ratio);
+  el.classList.toggle('is-sized', _split.height !== null);
+  if (_split.height === null) el.style.removeProperty('--lower-h'); else el.style.setProperty('--lower-h', _split.height + 'rem');
+  const pct = Math.round(nxSplitActual().ratio * 100);
+  el.querySelector('.nx-split.is-x').setAttribute('aria-valuenow', pct);
+  document.getElementById('nx-split-text').textContent = `계정 ${pct} : 어비스 ${100 - pct}`;
+}
+// 화면에 실제로 놓인 크기 (한계에 걸렸으면 걸린 값)
+function nxSplitActual() {
+  const lower = document.querySelector('.nx-lower'), box = lower.querySelector('.nx-accts').getBoundingClientRect();
+  return { ratio: box.width / (lower.clientWidth - parseFloat(getComputedStyle(lower).columnGap)), height: box.height / nxRem() };
+}
+function nxSplitSet(axis, value) {
+  if (axis === 'x') {
+    const width = document.querySelector('.nx-lower').clientWidth;
+    _split.ratio = Math.abs(value - .5) * width < 10 ? .5 : value;   // 가운데 근처에서는 50:50에 붙는다
+  } else _split.height = Math.min(value, 32);
+  nxSyncSplit();
+  const actual = nxSplitActual();
+  if (axis === 'x') { if (Math.abs(actual.ratio - _split.ratio) > .002) _split.ratio = actual.ratio; }
+  else _split.height = Math.max(_split.height, actual.height);
+  nxSyncSplit();
+}
+function nxSplitDrag(e, axis) {
+  if (e.button) return;
+  e.preventDefault();
+  e.currentTarget.focus({ preventScroll: true });
+  const start = nxSplitActual(), from = axis === 'x' ? e.clientX : e.clientY + window.scrollY, root = document.documentElement;
+  const move = ev => {
+    if (axis === 'x') nxSplitSet('x', start.ratio + (ev.clientX - from) / document.querySelector('.nx-lower').clientWidth);
+    else nxSplitSet('y', start.height + (ev.clientY + window.scrollY - from) / nxRem());
+  };
+  const stop = () => {
+    ['pointerup', 'pointercancel', 'blur'].forEach(type => window.removeEventListener(type, stop));
+    window.removeEventListener('pointermove', move);
+    root.classList.remove('is-drag-x', 'is-drag-y');
+  };
+  root.classList.add('is-drag-' + axis);
+  window.addEventListener('pointermove', move);
+  ['pointerup', 'pointercancel', 'blur'].forEach(type => window.addEventListener(type, stop));
+}
+function nxSplitKey(e, axis) {
+  const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key];
+  if (!dir) return;
+  e.preventDefault();
+  const now = nxSplitActual();
+  nxSplitSet(axis, axis === 'x' ? now.ratio + dir * .02 : now.height + dir * .5);
+}
+const nxSplitIsOpen = () => document.getElementById('overview-content').classList.contains('is-adjusting');
+function nxSplitOpen() {
+  document.getElementById('overview-content').classList.add('is-adjusting');
+  nxSyncSplit();
+  document.querySelector('.nx-split.is-x').focus({ preventScroll: true });
+}
+function nxSplitReset() { _split = { ...NX_SPLIT_DEFAULT }; nxSyncSplit(); }
+function nxSplitClose(save) {
+  if (save) { try { localStorage.setItem(NX_SPLIT_KEY, JSON.stringify(_split)); } catch (e) {} }
+  else _split = nxLoadSplit();
+  document.getElementById('overview-content').classList.remove('is-adjusting');
+  nxSyncSplit();
+  document.querySelector('.nx-adjopen').focus({ preventScroll: true });
+}
+// 조절 중 ESC나, 창이 좁아져 위아래로 쌓이는 순간에는 저장하지 않고 닫는다
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && nxSplitIsOpen()) nxSplitClose(false); });
+window.addEventListener('resize', () => { if (nxSplitIsOpen() && !NX_SPLIT_STACKED.matches) nxSyncSplit(); });
+NX_SPLIT_STACKED.addEventListener('change', e => { if (e.matches && nxSplitIsOpen()) nxSplitClose(false); });
 
 function renderOverview() {
   const el = document.getElementById('overview-content');
   try { updateNyangbotStatus(); } catch (e) {}   // 냥봇 마지막 갱신 표시
   const html = OWNERS.map(owner => `<section class="nx-owner" aria-label="${owner}">${nxOwnerHead(owner)}
       ${_foldedOwners.has(owner) ? '' : `<div class="nx-grid4">${[9, 1, 2, 3, 4, 5, 6, 7, 8].map(slot => nxCharCard(allChars.find(c => c.owner === owner && c.slot === slot), owner, slot)).join('')}</div>`}</section>`).join('')
-    + `<div class="nx-lower ${_abyssCollapsed ? 'is-folded' : ''}"><h2 class="nx-sec">계정 정보</h2><div class="nx-accts">${OWNERS.map(nxAccountCard).join('')}</div>${nxAbyssPanel()}</div>`;
+    + `<div class="nx-lower ${_abyssCollapsed ? 'is-folded' : ''}">${nxLowerHead()}<div class="nx-accts">${OWNERS.map(nxAccountCard).join('')}</div>${nxAbyssPanel()}${nxSplitHandles()}</div>`;
 
   refreshTodoIfVisible();         // 같은 클라이언트의 값 변경도 할일 페이지에 즉시 반영
   refreshCompletionIfVisible();   // 완료율 라이브(오늘/이번주) 즉시 반영
@@ -10668,6 +10763,7 @@ function renderOverview() {
   el.innerHTML = html;
   el.dataset.renderKey = nextKey;
   if (at >= 0) focusables()[at]?.focus({ preventScroll: true });
+  nxSyncSplit();
 }
 
 function calcCompletionPct(char, dt, wt) {
@@ -18205,7 +18301,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.0</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.01</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18228,7 +18324,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.0';
+  const CURRENT_VERSION = 'v2.01';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
@@ -19423,6 +19519,12 @@ html.nx :focus-visible{
   color:var(--c-primary-text)
 }
 
+.nx-btn.is-primary{
+  border-color:var(--c-primary);
+  background-color:var(--c-primary);
+  color:var(--c-on-fill)
+}
+
 .nx-btn.is-soft{
   flex-shrink:0;
   border-color:var(--c-warning-soft);
@@ -19921,16 +20023,31 @@ html.nx .is-main .mini-kina{
 /* 계정 카드 두 장의 위·아래 끝 = 어비스 카드의 위·아래 끝 */
 
 .nx-lower{
+  position:relative;
   margin-top:1.5rem;
   display:grid;
   row-gap:0.5rem;
   -moz-column-gap:var(--gap);
        column-gap:var(--gap);
-  grid-template:auto minmax(0,1fr) / minmax(0,8fr) minmax(27rem,7fr)
+  --acct-min:21.5rem;
+  --abyss-min:25rem;
+  grid-template-rows:auto minmax(var(--lower-h,0px),auto);
+  grid-template-columns:clamp(var(--acct-min),calc((100% - var(--gap))*var(--split,.5)),calc(100% - var(--gap) - var(--abyss-min))) minmax(0,1fr)
 }
 
-.nx-lower .nx-sec{
-  grid-column:1/-1
+/* 제목 줄 : 설냥·츄츄 이름 줄과 같은 글자 크기·높이·위아래 간격 */
+
+.nx-lowerhead .nx-sec{
+  white-space:nowrap;
+  font:var(--t-heading)
+}
+
+.nx-lowerhead{
+  display:flex;
+  align-items:center;
+  gap:0.5rem;
+  grid-column:1/-1;
+  min-height:var(--tap)
 }
 
 .nx-accts{
@@ -19939,8 +20056,120 @@ html.nx .is-main .mini-kina{
   grid-auto-rows:1fr
 }
 
+.nx-lower.is-folded{
+  --lower-h:0px
+}
+
 .nx-lower.is-folded .nx-abyss{
   align-self:start
+}
+
+/* 조절 : 평소에는 아이콘만, 누르면 확인·처음 비율과 잡아 끄는 선이 나온다 */
+
+.nx-adjbar{
+  margin-left:auto;
+  display:none;
+  align-items:center;
+  gap:0.5rem
+}
+
+.is-adjusting .nx-adjbar{
+  display:flex
+}
+
+.is-adjusting .nx-adjopen{
+  display:none
+}
+
+.nx-split{
+  position:absolute;
+  display:none;
+  border-width:0px;
+  padding:0px;
+  background:none;
+  touch-action:none;
+  z-index:1
+}
+
+.is-adjusting .nx-split{
+  display:flex;
+  align-items:center;
+  justify-content:center
+}
+
+.nx-split::before{
+  content:"";
+  position:absolute;
+  background:var(--c-primary-fill);
+  border-radius:var(--r-full)
+}
+
+.nx-split::after{
+  content:"";
+  position:relative;
+  background:var(--c-primary);
+  border-radius:var(--r-full);
+  box-shadow:0 0 0 .125rem var(--c-bg)
+}
+
+.nx-split:hover::before{
+  background:var(--c-primary)
+}
+
+.nx-split.is-x{
+  grid-area:2/1/3/2;
+  width:1rem;
+  top:0;
+  bottom:0;
+  right:calc(var(--gap)/-2 - .5rem);
+  cursor:col-resize
+}
+
+.nx-split.is-x::before{
+  width:.125rem;
+  top:0;
+  bottom:0
+}
+
+.nx-split.is-x::after{
+  width:.375rem;
+  height:2.5rem
+}
+
+.nx-split.is-y{
+  grid-area:2/1/3/-1;
+  height:1rem;
+  left:0;
+  right:0;
+  bottom:-1.25rem;
+  cursor:row-resize
+}
+
+.nx-split.is-y::before{
+  height:.125rem;
+  left:0;
+  right:0
+}
+
+.nx-split.is-y::after{
+  height:.375rem;
+  width:2.5rem
+}
+
+.is-adjusting .is-folded .nx-split.is-y{
+  display:none
+}
+
+.is-adjusting :is(.nx-accts,.nx-abyss){
+  pointer-events:none
+}
+
+html.is-drag-x,html.is-drag-x *{
+  cursor:col-resize!important
+}
+
+html.is-drag-y,html.is-drag-y *{
+  cursor:row-resize!important
 }
 
 .nx-acct{
@@ -20049,12 +20278,43 @@ html.nx .is-main .mini-kina{
   color:var(--c-danger-text)
 }
 
+/* 어비스 줄은 두 사람이 같은 높이로 카드 안을 고르게 채운다 */
+
+.nx-abyss{
+  display:flex;
+  flex-direction:column
+}
+
 .nx-abcols{
   margin-top:0.25rem;
   display:grid;
   -moz-column-gap:1.25rem;
        column-gap:1.25rem;
+  flex:1 1 auto;
   grid-template-columns:repeat(2,minmax(0,1fr))
+}
+
+.nx-abcol{
+  display:grid;
+  grid-template-rows:auto repeat(var(--rows),minmax(min-content,1fr))
+}
+
+.nx-abrow .nx-check{
+  height:100%;
+  max-height:var(--tap)
+}
+
+/* 높이를 직접 정했을 때 : 안쪽 여백을 줄여 더 낮출 수 있게 */
+
+@media(min-width:52rem){
+  .is-sized .nx-lower:not(.is-folded) :is(.nx-acct,.nx-abyss){
+    padding-top:0.5rem;
+    padding-bottom:0.5rem
+  }
+
+  .is-sized .nx-lower:not(.is-folded) .nx-acct{
+    gap:0.25rem
+  }
 }
 
 .nx-abhead{
@@ -21352,7 +21612,7 @@ html.nx .gp-toggle button{
 
 /* 제목 글꼴(Jua·Black Han Sans)은 글자가 줄 가운데보다 위에 그려진다. 눈에 보이는 글자끼리 가운데가 맞도록 그만큼 내린다 */
 
-html.nx :is(.nx-name,.nx-cardhead h3,.sanctuary-header-title,.sanctuary-col-name,.trial-header-title,.trial-col-name,.cmp-header-title,.cmp-block-title,.cmp-col-acct,.char-card-name,.gp-faction-name,.gp-char-name,.season-card-name,.exp-card-title>span:not(.exp-card-icon),.supply-panel-head-title>span,.owner-header>span:not(.supply-owner-dot),.season-owner-head>span:not(.dot),.cp-stat-name){
+html.nx :is(.nx-name,.nx-cardhead h3,.nx-lowerhead .nx-sec,.sanctuary-header-title,.sanctuary-col-name,.trial-header-title,.trial-col-name,.cmp-header-title,.cmp-block-title,.cmp-col-acct,.char-card-name,.gp-faction-name,.gp-char-name,.season-card-name,.exp-card-title>span:not(.exp-card-icon),.supply-panel-head-title>span,.owner-header>span:not(.supply-owner-dot),.season-owner-head>span:not(.dot),.cp-stat-name){
   position:relative;
   top:var(--nudge)
 }
@@ -21496,6 +21756,10 @@ html.nx #info-page .if-head{
 @media(max-width:51.9rem){
   .nx-lower{
     grid-template:none/minmax(0,1fr)
+  }
+
+  .nx-lower .nx-adjopen{
+    display:none
   }
 
   .nx-accts{
