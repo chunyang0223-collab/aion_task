@@ -6944,9 +6944,9 @@ select.ctodo-select {
   ">
     <div style="font-size:1rem;color:var(--text);margin-bottom:4px">로그 삭제</div>
     <div style="font-size:0.82rem;color:var(--text-sub);margin-bottom:16px">본인 비밀번호를 입력해주세요</div>
-    <input id="log-delete-pin" type="text" inputmode="numeric" maxlength="4"
+    <input id="log-delete-pin" type="text" inputmode="text"
       autocomplete="off" data-lpignore="true" data-form-type="other" data-1p-ignore="true"
-      placeholder="••••"
+      placeholder="비밀번호"
       style="
         width:100%;text-align:center;font-size:1.4rem;letter-spacing:0.3em;
         border:1px solid var(--border);border-radius:10px;
@@ -6955,7 +6955,6 @@ select.ctodo-select {
         outline:none;-webkit-user-select:text;user-select:text;
         -webkit-text-security:disc;text-security:disc;
       "
-      oninput="if(this.value.length===4) confirmLogDelete()"
       onkeydown="if(event.key==='Enter') confirmLogDelete()">
     <div id="log-delete-error" style="font-size:0.75rem;color:#b85050;margin-top:8px;min-height:18px"></div>
     <div style="display:flex;gap:8px;justify-content:center;margin-top:4px">
@@ -7362,10 +7361,10 @@ select.ctodo-select {
     <!-- 2단계: PIN 입력 -->
     <div id="actor-step2" style="display:none">
       <div style="font-size:1rem;color:var(--text);margin-bottom:4px" id="actor-pin-title"></div>
-      <div style="font-size:0.82rem;color:var(--text-sub);margin-bottom:16px">비밀번호를 입력해주세요</div>
-      <input id="actor-pin-input" type="text" inputmode="numeric" maxlength="4"
+      <div style="font-size:0.82rem;color:var(--text-sub);margin-bottom:16px">비밀번호를 입력해주세요 (처음 한 번만)</div>
+      <input id="actor-pin-input" type="text" inputmode="text"
         autocomplete="off" data-lpignore="true" data-form-type="other" data-1p-ignore="true"
-        placeholder="••••"
+        placeholder="비밀번호"
         style="
           width:100%;text-align:center;font-size:1.4rem;letter-spacing:0.3em;
           border:1px solid var(--border);border-radius:10px;
@@ -7374,7 +7373,6 @@ select.ctodo-select {
           outline:none;-webkit-user-select:text;user-select:text;
           -webkit-text-security:disc;text-security:disc;
         "
-        oninput="if(this.value.length===4) confirmPin()"
         onkeydown="if(event.key==='Enter') confirmPin()">
       <div id="actor-pin-error" style="font-size:0.75rem;color:#b85050;margin-top:8px;min-height:18px"></div>
       <div style="display:flex;gap:8px;justify-content:center;margin-top:4px">
@@ -7399,6 +7397,14 @@ const SUPABASE_KEY = 'sb_publishable_POE4lwR73VWv7jXn72Du-A_DQVyvWeV';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
 const OWNERS = ['설냥', '츄츄'];
+// ── 앱 전용 로그인 주소 (v-login) ──
+// Supabase 대시보드 Authentication > Users > Add user 로 만든 '앱 전용 사용자'의 이메일.
+// 실제로 메일을 받는 주소일 필요는 없고, 로그인할 때 이름 대신 쓰는 아이디 역할만 해요.
+// 대시보드에서 다른 주소로 만들었다면 여기 두 줄만 똑같이 바꾸면 돼요.
+const AUTH_EMAILS = {
+  '설냥': 'seolnyang-app@chunyange.online',
+  '츄츄': 'chuchu-app@chunyange.online',
+};
 const ZONES = [
   { name: '하층', layer: '하층' },
   { name: '중층', layer: '중층' },
@@ -12747,11 +12753,14 @@ async function fetchFromPlaync(charId) {
   const btn = document.getElementById(`plaync-fetch-btn-${charId}`);
   if (btn) btn.textContent = '가져오는 중...';
   try {
+    // v-login: 로그인돼 있으면 그 로그인 표시(토큰)를 함께 보낸다
+    let _bearer = SUPABASE_KEY;
+    try { const { data: { session } } = await sb.auth.getSession(); if (session?.access_token) _bearer = session.access_token; } catch (e) {}
     const res = await fetch(`${SUPABASE_URL}/functions/v1/fetch-plaync-char`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': `Bearer ${SUPABASE_KEY}`,
+        'Authorization': `Bearer ${_bearer}`,
         'apikey': SUPABASE_KEY,
       },
       body: JSON.stringify({
@@ -14578,8 +14587,9 @@ let _pendingActor = null;
 function renderActorModalButtons() {
   const container = document.getElementById('actor-buttons-container');
   if (!container) return;
-  const accounts = Object.values(accountData);
-  if (accounts.length === 0) return;
+  let accounts = Object.values(accountData);
+  // v-login: 손님 읽기를 막아 둔 경우 로그인 전엔 계정 정보를 못 읽으니 기본 이름으로 버튼을 만든다
+  if (accounts.length === 0) accounts = OWNERS.map(o => ({ owner: o, actor: o, actor_color: null }));
   container.innerHTML = accounts.map(acc => {
     const color = acc.actor_color || '#888';
     return `<button onclick="selectActorName('${acc.owner}')" style="
@@ -14606,16 +14616,44 @@ function backToStep1() {
   document.getElementById('actor-step1').style.display = 'block';
 }
 
+// v-login: 비밀번호 확인을 HTML 안 비교(account_data.pin) 대신 Supabase 서버 로그인으로 한다.
+//   서버가 맞다고 하면 '로그인됨' 표시(세션)가 이 브라우저에 저장되고, 이후 다시 묻지 않는다.
+let _pinBusy = false;
+async function _signInOwner(owner, password) {
+  const email = AUTH_EMAILS[owner];
+  if (!email) return { ok: false, msg: '로그인 주소가 설정되지 않았어요' };
+  const { error } = await sb.auth.signInWithPassword({ email, password });
+  if (!error) return { ok: true };
+  console.warn('[login]', error);
+  const wrong = /invalid login credentials/i.test(error.message || '');
+  return { ok: false, msg: wrong ? '비밀번호가 틀렸어요' : ('로그인 실패: ' + (error.message || '연결 오류')) };
+}
+
 async function confirmPin() {
-  const input = document.getElementById('actor-pin-input').value.trim();
-  const acc = accountData[_pendingActor];
-  if (!acc) { document.getElementById('actor-pin-error').textContent = '계정 정보를 불러오는 중...'; return; }
-  if (input !== acc.pin) {
-    document.getElementById('actor-pin-error').textContent = '비밀번호가 틀렸어요';
-    document.getElementById('actor-pin-input').value = '';
+  if (_pinBusy) return;
+  const inputEl = document.getElementById('actor-pin-input');
+  const errEl = document.getElementById('actor-pin-error');
+  const input = inputEl.value;
+  const owner = _pendingActor;
+  if (!owner) return;
+  if (!input) { errEl.textContent = '비밀번호를 입력해주세요'; return; }
+  _pinBusy = true;
+  errEl.textContent = '확인 중...';
+  const r = await _signInOwner(owner, input);
+  _pinBusy = false;
+  if (!r.ok) {
+    errEl.textContent = r.msg;
+    inputEl.value = '';
     return;
   }
-  setActor(acc.actor);
+  errEl.textContent = '';
+  inputEl.value = '';
+  // 손님 읽기가 막혀 있어 아직 데이터가 비어 있으면, 로그인 직후 다시 불러온다
+  if (!accountData[owner] || allChars.length === 0) {
+    try { await loadAll(); renderOverview(); } catch (e) { console.error('[login reload]', e); }
+  }
+  const acc = accountData[owner];
+  setActor(acc ? acc.actor : owner);
 }
 
 function setActor(name) {
@@ -14658,6 +14696,8 @@ function updateActorIndicator() {
 }
 
 function logout() {
+  // v-login: 이 브라우저의 로그인만 해제 (다른 기기의 로그인은 그대로 유지)
+  try { sb.auth.signOut({ scope: 'local' }).catch(() => {}); } catch (e) {}
   currentActor = null;
   localStorage.removeItem('aion2_actor');
   const banner = document.getElementById('guest-banner');
@@ -14745,22 +14785,25 @@ async function confirmLogDelete() {
   const pin = document.getElementById('log-delete-pin').value.trim();
   const errEl = document.getElementById('log-delete-error');
 
-  if (pin.length !== 4) {
-    errEl.textContent = '4자리를 입력해주세요';
+  if (!pin) {
+    errEl.textContent = '비밀번호를 입력해주세요';
     return;
   }
 
-  // 본인(currentActor) PIN 확인 — account_data.pin
+  // v-login: 본인(currentActor) 비밀번호를 Supabase 서버로 확인 (account_data.pin 은 더 이상 안 씀)
   const acc = Object.values(accountData).find(a => a.actor === currentActor);
   if (!acc) {
     errEl.textContent = '계정 정보 로딩 중...';
     return;
   }
-  if (pin !== acc.pin) {
-    errEl.textContent = '비밀번호가 틀려요';
+  errEl.textContent = '확인 중...';
+  const r = await _signInOwner(acc.owner, pin);
+  if (!r.ok) {
+    errEl.textContent = r.msg;
     document.getElementById('log-delete-pin').value = '';
     return;
   }
+  errEl.textContent = '';
 
   // 삭제
   const { error } = await sb.from('activity_log').delete().eq('id', _logDeleteId);
@@ -15957,6 +16000,28 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 if (document.visibilityState === 'visible') startBackupSync();
+
+// v-login: 로그인이 풀린 경우(처음 업데이트 직후, 브라우저 기록 삭제 등) 이름 선택부터 다시
+function _forceRelogin() {
+  currentActor = null;
+  localStorage.removeItem('aion2_actor');
+  const banner = document.getElementById('guest-banner');
+  if (banner) banner.style.display = 'none';
+  document.body.classList.remove('guest-mode');
+  updateActorIndicator();
+  document.getElementById('actor-step1').style.display = 'block';
+  document.getElementById('actor-step2').style.display = 'none';
+  document.getElementById('user-modal-overlay').style.display = 'flex';
+}
+(async () => {
+  try {
+    const { data: { session } } = await sb.auth.getSession();
+    if (currentActor && currentActor !== 'guest' && !session) _forceRelogin();
+  } catch (e) { console.warn('[login check]', e); }
+})();
+sb.auth.onAuthStateChange((event) => {
+  if (event === 'SIGNED_OUT' && currentActor && currentActor !== 'guest') _forceRelogin();
+});
 
 // actor 미설정 시 모달 표시
 if (!currentActor) {
