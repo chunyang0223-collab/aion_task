@@ -1117,10 +1117,10 @@ body.guest-mode .page .tm-knob { display: none; }
   
   border: 1px solid var(--sage); color: var(--c-primary-text); border-color: var(--c-primary-fill); }
 
-/* 수정 모드 — 5열(제작종류) × 3행(이름 / 등급 / 레벨) 매트릭스 */
+/* 수정 모드 — 6열(제작종류) × 3행(이름 / 등급 / 레벨) 매트릭스 */
 .craft-edit {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   align-items: center;
   justify-items: center;
   column-gap: 0.5rem;
@@ -11768,6 +11768,7 @@ const CRAFT_TYPES = [
   { key: 'segong',   name: '세공' },
   { key: 'yeongeum', name: '연금' },
   { key: 'yori',     name: '요리' },
+  { key: 'gongye',   name: '공예' },
 ];
 
 // char.craft_levels = { daejang:{grade:'normal'|'expert', level:0}, ... }
@@ -11794,7 +11795,7 @@ function renderCraftDisplay(char) {
 
 // 수정 모드(등급 토글 + 레벨 입력)
 function renderCraftEdit(char) {
-  // 5열(제작종류) × 3행(이름 / 등급 / 레벨) 매트릭스. 등급은 클릭 토글 한 칸.
+  // 6열(제작종류) × 3행(이름 / 등급 / 레벨) 매트릭스. 등급은 클릭 토글 한 칸.
   const names = CRAFT_TYPES.map(t => `<span class="craft-name">${t.name}</span>`).join('');
   const grades = CRAFT_TYPES.map(t => {
     const { grade } = getCraftEntry(char, t.key);
@@ -11848,7 +11849,7 @@ function toggleCraftEdit(charId, editing) {
 // 저장
 async function saveCraftLevels(charId) {
   const char = allChars.find(c => c.id === charId);
-  const obj = {};
+  const obj = Object.assign({}, (char && char.craft_levels) || {});
   CRAFT_TYPES.forEach(t => {
     const wrap = document.getElementById(`cg-${charId}-${t.key}`);
     const inp  = document.getElementById(`clv-${charId}-${t.key}`);
@@ -12009,12 +12010,12 @@ function _cpStatsHtml(allC, s) {
   if (s.owner !== 'all') base = base.filter(c => c.owner === s.owner);
   if (!s.includeResting) base = base.filter(c => !c.resting);
   const keys = s.type === 'all' ? CRAFT_TYPES.map(t => t.key) : [s.type];
-  return `<div class="cp-stats">${keys.map(k => {
+  return `<div class="cp-stats ${keys.length > 1 ? 'is-all' : ''}">${keys.map(k => {
     const t = CRAFT_TYPES.find(x => x.key === k);
     const st = _cpStat(base, k);
     return `<div class="cp-stat-card">
       <div class="cp-stat-name">${t.name}</div>
-      <div class="cp-stat-line">최고 <b>Lv.${st.max}</b> · 평균 <b>Lv.${st.avg.toFixed(1)}</b></div>
+      <div class="cp-stat-line">최고 <b>Lv.${st.max}</b><span class="cp-stat-sep"> · </span><span class="cp-stat-avg">평균 <b>Lv.${st.avg.toFixed(1)}</b></span></div>
       <div class="cp-stat-line">전문 <b>${st.experts}</b> / ${st.count}명</div>
     </div>`;
   }).join('')}</div>`;
@@ -12051,9 +12052,9 @@ function _cpLvEditInput(c, key, level) {
     onchange="cpEditLevel('${c.id}','${key}',this.value)">`;
 }
 
-// ── 전체 모드 테이블 (제작 5종 전부) ──
+// ── 전체 모드 테이블 (제작 전 종류) ──
 function _cpTableAll(list, s) {
-  const cols = 1 + CRAFT_TYPES.length + 1; // 캐릭터 + 5제작 + 합계
+  const cols = 1 + CRAFT_TYPES.length + 1; // 캐릭터 + 제작 종류 + 합계
   const maxByKey = {};
   CRAFT_TYPES.forEach(t => { maxByKey[t.key] = Math.max(0, ...list.map(c => getCraftEntry(c, t.key).level)); });
   const arrow = key => (s.sortKey === key && (s.sort === 'lvl_asc' || s.sort === 'lvl_desc'))
@@ -12134,9 +12135,19 @@ async function cpEditLevel(charId, key, val) {
   if (await cpSaveCraft(charId, key, cur.grade, val)) { showToast('저장 완료'); renderCraftPage(); }
 }
 
+let _cpDrawnKey = '';
+const _cpDataKey = () => JSON.stringify(allChars.map(c => [c.id, c.owner, c.slot, c.name, c.class, c.resting, c.craft_levels]));
+function refreshCraftIfVisible() {
+  const page = document.getElementById('craft-page');
+  if (!page.classList.contains('active') || _craftPageState.editMode || _cpDataKey() === _cpDrawnKey) return;
+  if (document.activeElement?.tagName === 'INPUT' && page.contains(document.activeElement)) return;
+  renderCraftPage();
+}
+
 function renderCraftPage() {
   const el = document.getElementById('craft-content');
   if (!el) return;
+  _cpDrawnKey = _cpDataKey();
   const s = _craftPageState;
   const allC = _cpChars();
   const filtered = _cpSort(_cpFilter(allC, s), s);
@@ -14106,6 +14117,8 @@ function scheduleLocalRerender() {
       renderTodoPage();   // v1.7.6: 할일 페이지 실시간 갱신 (다른 기기 변경 반영)
     } else if (document.getElementById('deva-page')?.classList.contains('active')) {
       renderDevaPage();   // 작업본6: 데바패스 실시간 갱신 (다른 기기 변경 반영)
+    } else if (document.getElementById('craft-page')?.classList.contains('active')) {
+      refreshCraftIfVisible();   // v2.03: 냥봇이 넣은 제작 레벨 반영
     } else if (document.getElementById('completion-page')?.classList.contains('active')) {
       refreshCompletionIfVisible();   // 작업본14: 완료율 라이브 갱신 (다른 기기 변경 반영)
     } else if (currentCharId) {
@@ -14209,6 +14222,8 @@ async function reloadTable(table) {
     renderTodoPage();   // v1.7.6: 할일 페이지 실시간 갱신 (INSERT/DELETE 재조회 후)
   } else if (document.getElementById('deva-page')?.classList.contains('active')) {
     if (!_dxp) renderDevaPage();   // v2.02: 냥봇이 넣은 값 반영 (진행량 창이 열려 있으면 닫을 때 다시 그림)
+  } else if (document.getElementById('craft-page')?.classList.contains('active')) {
+    refreshCraftIfVisible();
   } else if (currentCharId) {
     const char = allChars.find(c => c.id === currentCharId);
     if (char) renderDetail(char);
@@ -18477,7 +18492,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.02</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.03</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18500,7 +18515,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.02';
+  const CURRENT_VERSION = 'v2.03';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
@@ -22057,6 +22072,16 @@ html.nx #info-page .if-head{
     transition:none!important
   }
 }
+
+/* 제작 : 여섯 분야를 늘 한 줄에 같은 폭으로. 좁은 창에서는 최고·평균·전문을 한 줄씩 */
+html.nx .cp-stats.is-all{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+html.nx .cp-stats.is-all .cp-stat-card{min-width:0}
+@media(max-width:74.9rem){
+  html.nx .cp-stats.is-all .cp-stat-sep{display:none} html.nx .cp-stats.is-all .cp-stat-avg{display:block}
+  html.nx .cp-table :is(th,td){padding-inline:.5rem} html.nx .cp-table tr>:first-child{padding-left:.75rem} html.nx .cp-table tr>:last-child{padding-right:.75rem}
+}
+@media(max-width:54.9rem){ html.nx .cp-stats.is-all .cp-stat-card{padding-inline:.5rem} html.nx .cp-table :is(th,td){padding-inline:.25rem} html.nx .cp-table tr>:first-child{padding-left:.75rem} html.nx .cp-table tr>:last-child{padding-right:.5rem} }
+@media(max-width:43.6rem){ html.nx .cp-stats.is-all{grid-template-columns:repeat(3,minmax(0,1fr))} }
 </style>
 </body>
 </html>
