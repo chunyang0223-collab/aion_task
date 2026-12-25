@@ -1626,6 +1626,13 @@ html.skin-glc .alarm-row.on { background: var(--c-surface); border-color: var(--
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--radius-xs); padding: 0.25rem 0.5rem; cursor: pointer;
 }
+/* 알림 시점·정각 후 알림 선택칸은 같은 폭으로 */
+#alarm-sugo-leadsel, #alarm-sugo-aftersel, #alarm-sugo-aftersound, #alarm-chimgong-leadsel, #alarm-custom-leadsel { min-width: 7rem; }
+.alarm-listen {
+  font:var(--t-caption); color: var(--text-sub); background: var(--surface2); border: 1px solid var(--border);
+  border-radius: var(--radius-xs); padding: 0.25rem 0.75rem; cursor: pointer; transition: all .15s;
+}
+.alarm-listen:hover { background: var(--hover); color: var(--text); }
 .alarm-select:focus { outline: none; border-color: var(--sage); }
 .alarm-sub-block { display: flex; flex-direction: column; gap: 0.75rem; }
 .alarm-after-note { font:var(--t-caption); color: var(--text-sub); }
@@ -6205,6 +6212,21 @@ select.ctodo-select {
             <span class="alarm-field-label">분 전</span>
           </div>
         </div>
+        <div class="alarm-field">
+          <label class="alarm-field-label" for="alarm-sugo-aftersel">정각 후 알림</label>
+          <select class="alarm-select" id="alarm-sugo-aftersel" onchange="onSugoAfterChange()"></select>
+        </div>
+        <div class="alarm-field alarm-subfield" id="alarm-sugo-aftersoundrow">
+          <label class="alarm-field-label" for="alarm-sugo-aftersound">정각 후 알림 소리</label>
+          <div class="alarm-inline">
+            <button type="button" class="alarm-listen" onclick="previewSugoAfterSound()">듣기</button>
+            <select class="alarm-select" id="alarm-sugo-aftersound" onchange="onSugoAfterSoundChange()">
+              <option value="voice">음성</option>
+              <option value="cat">고양이</option>
+            </select>
+          </div>
+        </div>
+        <div class="alarm-after-note alarm-subfield" id="alarm-sugo-voicenote">이 PC에서 한국어 음성을 찾지 못해 고양이 소리로 울려요</div>
       </div>
     </div>
 
@@ -7917,12 +7939,15 @@ function closeAlarm(ev) {
 // ── 알람 (로컬 저장, 한국시간 기준) v1.6.91 ──
 const ALARM_KEY = 'chunyang-alarm-settings';
 const _alarmDefaults = {
-  sugo:     { on:false, leadOn:true, lead:5 },
+  sugo:     { on:false, leadOn:true, lead:5, after:0, afterSound:'voice' },   // after: 정각 후 알림 (초, 0=없음), afterSound: cat | voice v2.04
   chimgong: { on:false, leadOn:true, lead:5 },
   custom:   { mode:'time', hour:21, minute:0, second:0, leadOn:true, lead:5, afterH:0, afterMin:10, afterSec:0, items:[] },   // items: 다중 알람 스택 (v1.6.99)
   volume:   0.7,
 };
 const LEAD_PRESETS = [1, 2, 3, 5, 10, 15, 20, 30];     // 알림 시점 드롭다운 프리셋 (분)
+// 슈고는 정각부터 3분 동안만 입장 가능 — 그 안에 한 번 더 알림 (v2.04)
+const SUGO_ENTRY_SEC = 180;
+const SUGO_AFTER_PRESETS = [60, 90, 120, 135, 150];     // 정각 후 알림 드롭다운 (초)
 // 수면 모드: 사용자별 저장 (한국시간 구간엔 모든 알림 차단) v1.6.94
 const ALARM_SLEEP_KEY = 'aion2_alarm_sleep';
 const _sleepDefault = { on:false, startH:2, startM:0, endH:8, endM:0 };
@@ -7937,6 +7962,8 @@ function loadAlarmSettings() {
   s = s || {};
   const m = JSON.parse(JSON.stringify(_alarmDefaults));
   if (s.sugo) Object.assign(m.sugo, s.sugo);
+  if (m.sugo.after !== 0 && !SUGO_AFTER_PRESETS.includes(m.sugo.after)) m.sugo.after = _alarmDefaults.sugo.after;
+  if (m.sugo.afterSound !== 'cat') m.sugo.afterSound = 'voice';
   if (s.chimgong) Object.assign(m.chimgong, s.chimgong);
   if (s.custom) Object.assign(m.custom, s.custom);
   if (typeof s.volume === 'number') m.volume = s.volume;
@@ -7973,6 +8000,10 @@ function saveSleepCfg(cfg) {
   try { all = JSON.parse(localStorage.getItem(ALARM_SLEEP_KEY) || '{}'); } catch (e) {}
   all[_alarmActorKey()] = cfg;
   try { localStorage.setItem(ALARM_SLEEP_KEY, JSON.stringify(all)); } catch (e) {}
+}
+function _fmtMinSec(sec) {   // 90 → '1분 30초'
+  const m = Math.floor(sec / 60), r = sec % 60;
+  return [m ? m + '분' : '', r ? r + '초' : ''].filter(Boolean).join(' ');
 }
 function _apad(n) { return String(n).padStart(2, '0'); }
 let _timeOffset = 0;   // (선택 기준의 정확 UTC) - (이 PC의 Date.now())
@@ -8087,6 +8118,8 @@ function buildAlarmSelects() {
     + LEAD_PRESETS.map(n => `<option value="${n}">${n}분 전</option>`).join('')
     + '<option value="custom">직접 입력…</option>';
   ['alarm-sugo-leadsel','alarm-chimgong-leadsel','alarm-custom-leadsel'].forEach(id => { document.getElementById(id).innerHTML = leadOpts; });
+  document.getElementById('alarm-sugo-aftersel').innerHTML = '<option value="0">없음</option>'
+    + SUGO_AFTER_PRESETS.map(n => `<option value="${n}">${_fmtMinSec(n)} 후</option>`).join('');
   const h24 = Array.from({length:24}, (_, i) => i).map(n => `<option value="${n}">${_apad(n)}</option>`).join('');
   const m60 = Array.from({length:60}, (_, i) => i).map(n => `<option value="${n}">${_apad(n)}</option>`).join('');
   document.getElementById('alarm-custom-hour').innerHTML = h24;
@@ -8112,6 +8145,9 @@ function updateAlarmBadge() {
 function renderAlarmModal() {
   const s = alarmSettings;
   setAlarmRow('sugo', s.sugo.on);
+  document.getElementById('alarm-sugo-aftersel').value = String(s.sugo.after);
+  document.getElementById('alarm-sugo-aftersound').value = s.sugo.afterSound;
+  renderSugoAfterSound();
   setAlarmRow('chimgong', s.chimgong.on);
   setAlarmRow('custom', (s.custom.items || []).length > 0);
   renderLead('sugo'); renderLead('chimgong'); renderLead('custom');
@@ -8296,6 +8332,61 @@ function toggleAlarmType(type) {
   renderAlarmModal();
   armAndSchedule();
 }
+function onSugoAfterChange() {
+  alarmSettings.sugo.after = +document.getElementById('alarm-sugo-aftersel').value;
+  const k = kstNow();   // 이번 시간에 이미 지난 시점을 고르면 곧바로 울리지 않고 다음 정각부터
+  if (k.getMinutes() * 60 + k.getSeconds() >= alarmSettings.sugo.after) _alarmFired[_sugoAfterKey(k)] = true;
+  renderSugoAfterSound();
+  saveAlarmSettings();
+  armAndSchedule();
+}
+function onSugoAfterSoundChange() {
+  alarmSettings.sugo.afterSound = document.getElementById('alarm-sugo-aftersound').value;
+  renderSugoAfterSound();
+  saveAlarmSettings();
+  armAndSchedule();
+}
+function renderSugoAfterSound() {
+  const g = alarmSettings.sugo;
+  document.getElementById('alarm-sugo-aftersoundrow').classList.toggle('show', g.after > 0);
+  document.getElementById('alarm-sugo-voicenote').classList.toggle('show', g.after > 0 && g.afterSound === 'voice' && !_koVoice());
+}
+// ── 음성 알림: 브라우저·윈도우의 한국어 음성으로 읽기 (v2.04) ──
+function _koVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const ko = speechSynthesis.getVoices().filter(v => /^ko/i.test(v.lang));
+  return ko.find(v => /natural/i.test(v.name)) || ko.find(v => v.localService) || ko[0] || null;
+}
+if ('speechSynthesis' in window) {   // 음성 목록은 늦게 도착할 수 있음
+  speechSynthesis.getVoices();
+  speechSynthesis.addEventListener('voiceschanged', () => { if (document.getElementById('alarm-sugo-voicenote')) renderSugoAfterSound(); });
+}
+let _utter = null;   // 읽는 도중 사라지지 않게 참조 유지
+function speakSugoLeft(left) {   // 읽지 못하면 고양이 소리로 대신
+  const voice = _koVoice();
+  if (!voice) { playAlarmSound(); return; }
+  if (alarmSettings.volume <= 0) return;
+  let done = false;
+  const fallback = () => { if (done) return; done = true; clearTimeout(timer); speechSynthesis.cancel(); playAlarmSound(); };
+  const u = _utter = new SpeechSynthesisUtterance(`슈고 입장 ${_fmtMinSec(left)} 남았습니다`);
+  u.voice = voice; u.lang = voice.lang; u.volume = alarmSettings.volume;
+  u.onstart = () => { done = true; clearTimeout(timer); };
+  u.onerror = e => { if (e.error !== 'canceled' && e.error !== 'interrupted') fallback(); };
+  const timer = setTimeout(() => { if (_utter === u) fallback(); }, 3000);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+}
+function previewSugoAfterSound() {   // 고른 소리를 지금 볼륨으로 한 번 들려줌
+  const a = document.getElementById('alarm-sound');
+  try { a.pause(); a.currentTime = 0; } catch (e) {}
+  _utter = null;
+  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (alarmSettings.sugo.afterSound === 'voice') speakSugoLeft(SUGO_ENTRY_SEC - alarmSettings.sugo.after);
+  else playAlarmSound();
+}
+function _sugoAfterKey(k) {
+  return `sugo-after${alarmSettings.sugo.after}|${k.getFullYear()}${_apad(k.getMonth() + 1)}${_apad(k.getDate())}${_apad(k.getHours())}`;
+}
 function _clampInt(v, min, max, dflt) {
   let n = parseInt(v, 10);
   if (isNaN(n)) n = dflt;
@@ -8412,7 +8503,14 @@ function primeAudio() {
 
 function startAlarmScheduler() {
   if (window._alarmTimer) return;
-  window._alarmTimer = setInterval(alarmTick, 1000);
+  const useInterval = () => { window._alarmTimer = setInterval(alarmTick, 1000); };
+  // 창이 가려지면 브라우저가 타이머를 최대 1분까지 늦춤 → 늦춰지지 않는 워커로 1초마다 확인 (v2.04)
+  try {
+    const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' }));
+    const w = window._alarmTimer = new Worker(url);
+    w.onmessage = alarmTick;
+    w.onerror = () => { w.terminate(); useInterval(); };
+  } catch (e) { useInterval(); }
 }
 function alarmTick() {
   const s = alarmSettings;
@@ -8436,6 +8534,15 @@ function alarmTick() {
   if (s.sugo.on) {
     if (s.sugo.leadOn) { const fm = (60 - s.sugo.lead + 60) % 60; if (M === fm) fire('sugo-lead', `슈고 정각 ${s.sugo.lead}분 전이에요`); }
     if (M === 0) fire('sugo-now', '슈고 정각이에요');
+    if (s.sugo.after) {   // 정각 후 알림: 타이머가 밀려도 입장 가능한 동안에는 실제 남은 시간으로 알림 (v2.04)
+      const passed = M * 60 + S, gk = _sugoAfterKey(k);
+      if (passed >= s.sugo.after && passed < SUGO_ENTRY_SEC && !_alarmFired[gk]) {
+        _alarmFired[gk] = true;
+        const left = SUGO_ENTRY_SEC - (passed - s.sugo.after < 5 ? s.sugo.after : passed);
+        triggerAlarm(`슈고 입장 ${_fmtMinSec(left)} 남았어요`);
+        if (s.sugo.afterSound === 'voice' && _alarmArmed) speakSugoLeft(left);   // 고양이 소리는 미리 예약돼 있음
+      }
+    }
   }
   if (s.chimgong.on) {
     if (s.chimgong.leadOn) { const fm = (30 - s.chimgong.lead + 60) % 60; if (M === fm) fire('chimgong-lead', `침공 30분 ${s.chimgong.lead}분 전이에요`); }
@@ -8468,7 +8575,7 @@ function alarmTick() {
     if (changed) {
       saveAlarmSettings();
       updateAlarmBadge();
-      rescheduleAlarms();
+      rescheduleAlarms(true);   // 방금 울리기 시작한 소리를 끊지 않음
       renderCustomStack();   // 목록·칩·행 강조 갱신 (입력값은 유지 → 바로 재추가 가능)
     }
   }
@@ -8531,12 +8638,13 @@ function _scheduleSoundAt(fireEpoch) {
   const when = ctx.currentTime + dt;
   const vol = alarmSettings.volume;
   if (vol <= 0) return;
+  const add = node => _scheduledNodes.push({ node, epoch: fireEpoch });
   if (_alarmBuffer) {
     const sN = ctx.createBufferSource(); sN.buffer = _alarmBuffer;
     const g = ctx.createGain(); g.gain.value = vol;
     sN.connect(g); g.connect(ctx.destination);
     try { sN.start(when); } catch (e) {}
-    _scheduledNodes.push(sN);
+    add(sN);
   } else {
     [0, 0.28, 0.56].forEach(t => {
       const o = ctx.createOscillator(), g = ctx.createGain();
@@ -8546,27 +8654,40 @@ function _scheduleSoundAt(fireEpoch) {
       g.gain.exponentialRampToValueAtTime(0.4 * vol, st + 0.02);
       g.gain.exponentialRampToValueAtTime(0.0001, st + 0.22);
       try { o.start(st); o.stop(st + 0.24); } catch (e) {}
-      _scheduledNodes.push(o);
+      add(o);
     });
   }
 }
-function rescheduleAlarms() {
+// keepRinging: 자동 갱신 때는 울리는 중이거나 1초 안에 울릴 소리를 끊지 않음 (v2.04)
+function rescheduleAlarms(keepRinging) {
   if (!_alarmCtx) return;
-  _scheduledNodes.forEach(n => { try { n.stop(); } catch (e) {} try { n.disconnect(); } catch (e) {} });
-  _scheduledNodes = [];
+  const nowEpoch = Date.now() + _timeOffset;
+  const ringMs = ((_alarmBuffer ? _alarmBuffer.duration : 0) + 2) * 1000;
+  const kept = keepRinging === true ? _scheduledNodes.filter(n => n.epoch <= nowEpoch + 1000 && n.epoch > nowEpoch - ringMs) : [];
+  _scheduledNodes.forEach(n => {
+    if (kept.includes(n)) return;
+    try { n.node.stop(); } catch (e) {} try { n.node.disconnect(); } catch (e) {}
+  });
+  _scheduledNodes = kept;
   if (_alarmCtx.state === 'suspended') _alarmCtx.resume();
   const s = alarmSettings;
-  const nowEpoch = Date.now() + _timeOffset;
   const end = nowEpoch + 12 * 3600000;
   const fires = [];
-  if (s.sugo.on) _eventEpochs(nowEpoch, end, 0).forEach(ev => { fires.push(ev); if (s.sugo.leadOn) fires.push(ev - s.sugo.lead * 60000); });
-  if (s.chimgong.on) _eventEpochs(nowEpoch, end, 30).forEach(ev => { fires.push(ev); if (s.chimgong.leadOn) fires.push(ev - s.chimgong.lead * 60000); });
+  const push = at => fires.push(at);
+  if (s.sugo.on) {
+    _eventEpochs(nowEpoch, end, 0).forEach(ev => { push(ev); if (s.sugo.leadOn) push(ev - s.sugo.lead * 60000); });
+    // 방금 지난 정각도 포함 — 정각 직후 다시 예약해도 이번 시간의 정각 후 알림이 빠지지 않게
+    // 음성은 예약할 수 없어 alarmTick이 제때 읽음
+    if (s.sugo.after && s.sugo.afterSound !== 'voice') _eventEpochs(nowEpoch - SUGO_ENTRY_SEC * 1000, end, 0).forEach(ev => push(ev + s.sugo.after * 1000));
+  }
+  if (s.chimgong.on) _eventEpochs(nowEpoch, end, 30).forEach(ev => { push(ev); if (s.chimgong.leadOn) push(ev - s.chimgong.lead * 60000); });
   (s.custom.items || []).forEach(it => {   // 커스텀 스택: 아이템별 소리 예약 (v1.6.99)
-    if (it.kind === 'time') _dailyEpochs(nowEpoch, end, it.hour, it.minute, it.second).forEach(ev => { fires.push(ev); if (it.leadOn) fires.push(ev - it.lead * 60000); });
-    else if (it.fireAt) fires.push(it.fireAt + _timeOffset);
+    if (it.kind === 'time') _dailyEpochs(nowEpoch, end, it.hour, it.minute, it.second).forEach(ev => { push(ev); if (it.leadOn) push(ev - it.lead * 60000); });
+    else if (it.fireAt) push(it.fireAt + _timeOffset);
   });
   // 수면 모드 구간에 드는 예약음은 제외 (소리도 안 울리게) v1.6.94
-  fires.filter(f => f > nowEpoch + 50 && !_isSleepEpoch(f)).sort((a, b) => a - b).forEach(_scheduleSoundAt);
+  fires.filter(f => f > nowEpoch + 50 && !_isSleepEpoch(f) && !kept.some(n => Math.abs(n.epoch - f) < 1000))
+    .sort((a, b) => a - b).forEach(_scheduleSoundAt);
 }
 async function armAndSchedule() {
   getCtx();
@@ -8608,15 +8729,15 @@ function alarmBeep() {
 }
 startAlarmScheduler();
 updateAlarmBadge();
-syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(); });
-setInterval(() => { syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(); }); }, 10 * 60000);   // 10분마다 세계시간 재동기화
-setInterval(() => { if (_alarmCtx && anyAlarmOn()) rescheduleAlarms(); }, 4 * 60000);   // 예약 목록 갱신 (12시간 앞까지 유지)
+syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(true); });
+setInterval(() => { syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(true); }); }, 10 * 60000);   // 10분마다 세계시간 재동기화
+setInterval(() => { if (_alarmCtx && anyAlarmOn()) rescheduleAlarms(true); }, 4 * 60000);   // 예약 목록 갱신 (12시간 앞까지 유지)
 // 재접속(로컬저장에 이미 알람이 켜져있으면) 첫 클릭/키입력 시 자동 무장
 function _armOnGesture() { if (anyAlarmOn() && !_alarmArmed) armAndSchedule(); else if (_alarmCtx) getCtx(); }
 document.addEventListener('pointerdown', _armOnGesture);
 document.addEventListener('keydown', _armOnGesture);
 // 백그라운드 탭/절전으로 타이머가 밀렸을 때, 돌아오면 즉시 재확인
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(); }); alarmTick(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { syncWorldTime().then(() => { if (_alarmCtx) rescheduleAlarms(true); }); alarmTick(); } });
 window.addEventListener('focus', alarmTick);
 
 let _overviewDirty = false;
@@ -18492,7 +18613,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.03</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.04</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18515,7 +18636,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.03';
+  const CURRENT_VERSION = 'v2.04';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
