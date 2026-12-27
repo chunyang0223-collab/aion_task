@@ -20244,7 +20244,9 @@ html.nx .nx-kina .mini-kina{
   min-width:4.5rem
 }
 
-html.nx .nx-kina .mini-kina:not(:last-child){
+/* 오른쪽에 자리가 있을 때만 세로선 앞을 띄움 */
+
+html.nx :is(.is-main,.nx-factl:last-child) .nx-kina .mini-kina:not(:last-child){
   padding-right:0.25rem
 }
 
