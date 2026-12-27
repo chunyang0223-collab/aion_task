@@ -6114,7 +6114,7 @@ select.ctodo-select {
   <div style="display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;gap:0.125rem;position:relative">
     <div id="actor-indicator" style="display:flex;align-items:center;gap:0.5rem">
       <span id="actor-label" style="font:var(--t-caption);color:var(--text-sub)"></span>
-      <span id="nyangbot-status" class="nyangbot-status" title="냥봇(미터기 자동연동) 마지막 갱신"><span class="nyangbot-dot"></span><span id="nyangbot-text">냥봇 -</span></span>
+      <span id="nyangbot-status" class="nyangbot-status" title="냥봇 마지막 갱신"><span class="nyangbot-dot"></span><span id="nyangbot-text">냥봇 -</span></span>
       <button id="alarm-btn" class="alarm-btn" onclick="openAlarm(event)" title="알람">알람<span id="alarm-count" class="alarm-count"></span></button>
       <button id="reset-trigger" class="reset-trigger" aria-expanded="false" aria-controls="reset-popover" onclick="toggleResetInfo(event)" title="리셋 시각">
         리셋 정보 <span class="chev">▾</span>
@@ -10738,6 +10738,7 @@ function nxOwnerHead(owner) {
   return `<div class="nx-ownerhead is-${NX_OWNER[owner]}">
     <button type="button" class="nx-ownername" aria-expanded="${open}" aria-label="${owner} 캐릭터 카드" title="${open ? '캐릭터 카드 접기' : '캐릭터 카드 펼치기'}" onclick="toggleOwnerFold('${owner}')"><i class="nx-cat"></i>${owner}<span class="nx-chev">${NX_ICON.go}</span></button>
     <button type="button" class="nx-btn is-memo owner-memo-btn2 ${memo ? 'is-on' : ''}" onclick="openMemoModal('${owner}')" title="${memo ? escapeAttr(memo) : '메모 추가'}">${NX_ICON.memo}<span class="nx-ellip">${memo ? escapeHtml(memo.replace(/\s+/g, ' ')) : '메모'}</span></button>
+    ${buildKinaTotal(owner)}
     <span class="nx-grow"></span>
     ${buildOddOwnerChip(owner)}
     <button type="button" class="nx-btn is-icon ${locked ? 'is-on' : ''}" onclick="toggleCardLock(event, '${owner}')" aria-pressed="${locked}" aria-label="${owner} 카드 순서 잠금" title="${locked ? '카드 순서 잠금 중 · 누르면 해제' : '카드 순서 잠그기 (드래그 이동 방지)'}">${locked ? NX_ICON.lock : NX_ICON.unlock}</button>
@@ -10768,7 +10769,7 @@ function nxCharCard(c, owner, slot) {
     </div>
     <div class="nx-facts">
       <div class="nx-fact">${v.resting ? '' : `${buildOddTimer(c)}<div class="nx-tiles">${v.sanct.map(nxTile).join('')}</div>`}</div>
-      <div class="nx-fact">${buildKinaRow(c)}${v.resting ? '' : `<span class="nx-nm ${v.nmBad ? 'is-bad' : ''}" title="악몽 ${v.nm}장${v.nmBad ? ' (주의)' : ''}">악몽 ${v.nm}</span>`}</div>
+      <div class="nx-fact">${buildKinaRows(c)}${v.resting ? '' : `<span class="nx-nm ${v.nmBad ? 'is-bad' : ''}" title="악몽 ${v.nm}장${v.nmBad ? ' (주의)' : ''}">악몽 ${v.nm}</span>`}</div>
     </div>
   </article>`;
 }
@@ -14073,7 +14074,8 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'season_data' }, async (payload) => {
       await handleRealtimeChange('season_data', payload);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_log' }, async () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_log' }, async (payload) => {
+      if (payload.new && payload.new.actor === '냥봇') loadNyangbotSeen();   // 냥봇 갱신 표시 바로 반영
       if (document.getElementById('log-page').classList.contains('active')) renderLogPage();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_config' }, (payload) => {
@@ -15150,29 +15152,40 @@ function computeOddTimer(char) {
   const warn = ms < 6 * 3600000;                     // 6시간 미만이면 경고(빨강)
   return { full: false, ms, cls: warn ? 'warn' : '', label: warn ? '곧 손해!' : '오드 여유', val };
 }
-// ── 각인 키나 표시 (미터기 자동연동) — 관측 24시간 지나면 흐리게 ──
+// ── 키나 표시 (냥봇 자동연동) — 관측 24시간 지나면 흐리게 ──
+//  각인 키나 : engraved_kina / kina_observed_at
+//  비각인 키나 : unengraved_kina / unengraved_kina_observed_at (v2.07, 아직 값이 없으면 '-')
 const KINA_STALE_MS = 24 * 3600000;
-function _kinaInfo(char) {
-  if (char.engraved_kina === null || char.engraved_kina === undefined) {
-    return { text: '-', stale: true, title: '아직 미터기 관측 없음' };
-  }
-  const at = char.kina_observed_at ? new Date(char.kina_observed_at).getTime() : 0;
-  const stale = !at || (Date.now() - at) > KINA_STALE_MS;
+function _kinaInfo(value, observedAt) {
+  if (value === null || value === undefined) return { text: '-', stale: true, title: '아직 냥봇 관측 없음' };
+  const at = observedAt ? new Date(observedAt).getTime() : 0;
   return {
-    text: Number(char.engraved_kina).toLocaleString(),
-    stale,
-    title: at ? `관측 ${formatKST(char.kina_observed_at)}` : '관측 시각 없음'
+    text: Number(value).toLocaleString(),
+    stale: !at || (Date.now() - at) > KINA_STALE_MS,
+    title: at ? `관측 ${formatKST(observedAt)}` : '관측 시각 없음'
   };
 }
-function buildKinaRow(char) {
-  const k = _kinaInfo(char);
-  return `<div class="mini-kina ${k.stale ? 'stale' : ''}" title="${k.title}">
-    <span class="mini-kina-label">각인 키나</span>
+function buildKinaRows(char) {
+  const row = (label, k) => `<div class="mini-kina ${k.stale ? 'stale' : ''}" title="${label} · ${k.title}">
+    <span class="mini-kina-label">${label}</span>
     <span class="mini-kina-val">${k.text}</span>
   </div>`;
+  return `<div class="nx-kina">${row('각인 키나', _kinaInfo(char.engraved_kina, char.kina_observed_at))}${row('비각인 키나', _kinaInfo(char.unengraved_kina, char.unengraved_kina_observed_at))}</div>`;
+}
+// 비각인 키나 총합 — 그 사람 칸에 있는 캐릭 전부 (휴식 캐릭, 설냥 쪽 제작냥이 포함)
+function buildKinaTotal(owner) {
+  const all = allChars.filter(c => c.owner === owner);
+  const seen = all.filter(c => c.unengraved_kina !== null && c.unengraved_kina !== undefined);
+  const partial = seen.length > 0 && seen.length < all.length;
+  const text = seen.length ? seen.reduce((sum, c) => sum + Number(c.unengraved_kina), 0).toLocaleString() : '-';
+  const title = !seen.length ? '아직 냥봇 관측 없음' : partial ? `${all.length}캐릭 중 ${seen.length}캐릭만 확인된 합계` : `${all.length}캐릭 합계`;
+  return `<span class="nx-kinasum" title="비각인 키나 총합 · ${title}"><span>비각인 키나 총합</span><b>${text}</b>${partial ? `<small>${seen.length}/${all.length}캐릭</small>` : ''}</span>`;
 }
 
-// ── 냥봇 마지막 갱신 표시 — 이미 불러온 캐릭 데이터만 보고 계산 (DB 호출 없음) ──
+// ── 냥봇 마지막 갱신 표시 ──
+//  냥봇이 적는 모든 기록 중 가장 최근 시각을 보여준다 (v2.06)
+//   · 캐릭·계정에 적힌 관측 시각(..._observed_at): 이미 불러온 데이터로 계산
+//   · 데바패스, 그 밖의 자동 입력(제작 레벨 등 냥봇 로그): 30초마다 최근 1줄씩만 조회
 //  30분 이내 갱신이면 초록 점. 30초마다 다시 계산.
 const NYANGBOT_FRESH_MS = 30 * 60000;
 function _nyangbotAgo(ms) {
@@ -15181,29 +15194,51 @@ function _nyangbotAgo(ms) {
   if (ms < 86400000) return Math.floor(ms / 3600000) + '시간 전';
   return Math.floor(ms / 86400000) + '일 전';
 }
+let _nyangbotSeen = [];   // 따로 조회한 최근 기록 [{ at, name }]
+async function loadNyangbotSeen() {
+  try {
+    const [deva, log] = await Promise.all([
+      sb.from('deva_xp_seen').select('character_id, observed_at').order('observed_at', { ascending: false }).limit(1),
+      sb.from('activity_log').select('character_name, owner, created_at').eq('actor', '냥봇').order('created_at', { ascending: false }).limit(1)
+    ]);
+    if (deva.error || log.error) return;   // 연결이 끊김 → 지금 표시 유지
+    _nyangbotSeen = [
+      ...(deva.data || []).map(r => ({ at: r.observed_at, name: (allChars.find(c => c.id === r.character_id) || {}).name })),
+      ...(log.data || []).map(r => ({ at: r.created_at, name: r.character_name || r.owner }))
+    ];
+    updateNyangbotStatus();
+  } catch (e) { console.warn('[냥봇 갱신 표시]', e); }
+}
 function updateNyangbotStatus() {
   const wrap = document.getElementById('nyangbot-status');
   const txt = document.getElementById('nyangbot-text');
   if (!wrap || !txt || typeof allChars === 'undefined') return;
   let latest = 0, latestName = '';
-  allChars.forEach(c => {
-    [c.meter_observed_at, c.kina_observed_at].forEach(v => {
-      const t = v ? new Date(v).getTime() : 0;
-      if (t > latest) { latest = t; latestName = c.name || ''; }
-    });
-  });
+  const see = (at, name) => {
+    const t = at ? new Date(at).getTime() : 0;
+    if (t > latest) { latest = t; latestName = name || ''; }
+  };
+  const seeRow = (row, name) => Object.keys(row).forEach(k => { if (k.endsWith('_observed_at')) see(row[k], name); });
+  allChars.forEach(c => seeRow(c, c.name));
+  Object.values(accountData).forEach(a => seeRow(a, a.owner));
+  _nyangbotSeen.forEach(r => see(r.at, r.name));
   if (!latest) {
     txt.textContent = '냥봇 기록 없음';
     wrap.classList.remove('fresh');
-    wrap.title = '냥봇(미터기 자동연동) 기록이 아직 없어요';
+    wrap.title = '냥봇 기록이 아직 없어요';
     return;
   }
   const ago = Date.now() - latest;
   txt.textContent = '냥봇 ' + _nyangbotAgo(ago);
   wrap.classList.toggle('fresh', ago < NYANGBOT_FRESH_MS);
-  wrap.title = `냥봇 마지막 갱신: ${formatKST(new Date(latest).toISOString())} (${latestName})`;
+  wrap.title = `냥봇 마지막 갱신: ${formatKST(new Date(latest).toISOString())}${latestName ? ` (${latestName})` : ''}`;
 }
-setInterval(updateNyangbotStatus, 30000);
+setInterval(() => {
+  updateNyangbotStatus();
+  if (!document.hidden) loadNyangbotSeen();
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNyangbotSeen(); });
+loadNyangbotSeen();
 
 // ── 상점/물질변환 1틱 = 오드 에너지 40 → 충전 오드 칸(충전+아이템 총량)에 더하기/빼기 ──
 //  DB 함수(add_odd_charged)로 한 번에 더해서 PC 스크립트의 차감과 동시에 일어나도 안 꼬임
@@ -18631,7 +18666,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.05</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.07</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18654,7 +18689,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.05';
+  const CURRENT_VERSION = 'v2.07';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
@@ -20093,6 +20128,47 @@ html.nx :is(.mini-timer-val,.mini-kina-val){
   font-variant-numeric:tabular-nums
 }
 
+/* 각인·비각인 키나 : 이름과 숫자 끝을 두 줄이 같이 맞춤 */
+
+.nx-kina{
+  display:grid;
+  min-width:0;
+  grid-template-columns:auto auto;
+  grid-template-rows:var(--tile) 1rem;
+  -moz-column-gap:0.25rem;
+       column-gap:0.25rem;
+  align-items:center;
+  justify-content:start
+}
+
+html.nx .nx-kina .mini-kina{
+  display:contents
+}
+
+.nx-kina .mini-kina-val{
+  text-align:right
+}
+
+.nx-kinasum{
+  display:inline-flex;
+  flex-shrink:0;
+  align-items:baseline;
+  gap:0.25rem;
+  white-space:nowrap;
+  color:var(--c-text-muted);
+  font:var(--t-body);
+  font-variant-numeric:tabular-nums
+}
+
+.nx-kinasum b{
+  color:var(--c-text);
+  font:var(--t-emph)
+}
+
+.nx-kinasum small{
+  font:var(--t-caption)
+}
+
 html.nx :is(.mini-timer.warn,.mini-timer.full) :is(.mini-timer-label,.mini-timer-val){
   color:var(--c-danger-text);
   opacity:1
@@ -20276,7 +20352,13 @@ html.nx .odd-owner-chip{
   align-items:center;
   justify-content:space-between;
   gap:0.25rem;
-  height:var(--tile)
+  min-height:var(--tile)
+}
+
+/* 키나 두 줄 : 악몽은 첫 줄(각인 키나)과 같은 높이 */
+
+.nx-fact:last-child{
+  align-items:flex-start
 }
 
 /* 대표 캐릭터 줄 : 두 사람의 칸 시작 위치가 같도록 비율로 나눔 */
@@ -20319,8 +20401,9 @@ html.nx .is-main .mini-timer{
   grid-area:1/1
 }
 
-html.nx .is-main .mini-kina{
-  grid-area:1/2
+.is-main .nx-kina{
+  grid-area:1/2;
+  grid-template-rows:none
 }
 
 .nx-empty{
@@ -22180,6 +22263,22 @@ html.nx #info-page .if-head{
   .is-main :is(.nx-odd,.nx-facts){
     grid-column:1;
     grid-row:auto
+  }
+
+  /* 이름 줄 : 비각인 키나 총합만 아랫줄로 */
+
+  .nx-ownerhead{
+    flex-wrap:wrap;
+    row-gap:0.25rem
+  }
+
+  .nx-ownerhead .is-memo{
+    flex:1 1 2.5rem
+  }
+
+  .nx-ownerhead .nx-kinasum{
+    order:1;
+    flex-basis:100%
   }
 }
 
