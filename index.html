@@ -6114,7 +6114,7 @@ select.ctodo-select {
   <div style="display:flex;flex-direction:column;align-items:flex-end;flex-shrink:0;gap:0.125rem;position:relative">
     <div id="actor-indicator" style="display:flex;align-items:center;gap:0.5rem">
       <span id="actor-label" style="font:var(--t-caption);color:var(--text-sub)"></span>
-      <span id="nyangbot-status" class="nyangbot-status" title="냥봇(미터기 자동연동) 마지막 갱신"><span class="nyangbot-dot"></span><span id="nyangbot-text">냥봇 -</span></span>
+      <span id="nyangbot-status" class="nyangbot-status" title="냥봇 마지막 갱신"><span class="nyangbot-dot"></span><span id="nyangbot-text">냥봇 -</span></span>
       <button id="alarm-btn" class="alarm-btn" onclick="openAlarm(event)" title="알람">알람<span id="alarm-count" class="alarm-count"></span></button>
       <button id="reset-trigger" class="reset-trigger" aria-expanded="false" aria-controls="reset-popover" onclick="toggleResetInfo(event)" title="리셋 시각">
         리셋 정보 <span class="chev">▾</span>
@@ -14073,7 +14073,8 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'season_data' }, async (payload) => {
       await handleRealtimeChange('season_data', payload);
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_log' }, async () => {
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'activity_log' }, async (payload) => {
+      if (payload.new && payload.new.actor === '냥봇') loadNyangbotSeen();   // 냥봇 갱신 표시 바로 반영
       if (document.getElementById('log-page').classList.contains('active')) renderLogPage();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'app_config' }, (payload) => {
@@ -15172,7 +15173,10 @@ function buildKinaRow(char) {
   </div>`;
 }
 
-// ── 냥봇 마지막 갱신 표시 — 이미 불러온 캐릭 데이터만 보고 계산 (DB 호출 없음) ──
+// ── 냥봇 마지막 갱신 표시 ──
+//  냥봇이 적는 모든 기록 중 가장 최근 시각을 보여준다 (v2.06)
+//   · 캐릭·계정에 적힌 관측 시각(..._observed_at): 이미 불러온 데이터로 계산
+//   · 데바패스, 그 밖의 자동 입력(제작 레벨 등 냥봇 로그): 30초마다 최근 1줄씩만 조회
 //  30분 이내 갱신이면 초록 점. 30초마다 다시 계산.
 const NYANGBOT_FRESH_MS = 30 * 60000;
 function _nyangbotAgo(ms) {
@@ -15181,29 +15185,51 @@ function _nyangbotAgo(ms) {
   if (ms < 86400000) return Math.floor(ms / 3600000) + '시간 전';
   return Math.floor(ms / 86400000) + '일 전';
 }
+let _nyangbotSeen = [];   // 따로 조회한 최근 기록 [{ at, name }]
+async function loadNyangbotSeen() {
+  try {
+    const [deva, log] = await Promise.all([
+      sb.from('deva_xp_seen').select('character_id, observed_at').order('observed_at', { ascending: false }).limit(1),
+      sb.from('activity_log').select('character_name, owner, created_at').eq('actor', '냥봇').order('created_at', { ascending: false }).limit(1)
+    ]);
+    if (deva.error || log.error) return;   // 연결이 끊김 → 지금 표시 유지
+    _nyangbotSeen = [
+      ...(deva.data || []).map(r => ({ at: r.observed_at, name: (allChars.find(c => c.id === r.character_id) || {}).name })),
+      ...(log.data || []).map(r => ({ at: r.created_at, name: r.character_name || r.owner }))
+    ];
+    updateNyangbotStatus();
+  } catch (e) { console.warn('[냥봇 갱신 표시]', e); }
+}
 function updateNyangbotStatus() {
   const wrap = document.getElementById('nyangbot-status');
   const txt = document.getElementById('nyangbot-text');
   if (!wrap || !txt || typeof allChars === 'undefined') return;
   let latest = 0, latestName = '';
-  allChars.forEach(c => {
-    [c.meter_observed_at, c.kina_observed_at].forEach(v => {
-      const t = v ? new Date(v).getTime() : 0;
-      if (t > latest) { latest = t; latestName = c.name || ''; }
-    });
-  });
+  const see = (at, name) => {
+    const t = at ? new Date(at).getTime() : 0;
+    if (t > latest) { latest = t; latestName = name || ''; }
+  };
+  const seeRow = (row, name) => Object.keys(row).forEach(k => { if (k.endsWith('_observed_at')) see(row[k], name); });
+  allChars.forEach(c => seeRow(c, c.name));
+  Object.values(accountData).forEach(a => seeRow(a, a.owner));
+  _nyangbotSeen.forEach(r => see(r.at, r.name));
   if (!latest) {
     txt.textContent = '냥봇 기록 없음';
     wrap.classList.remove('fresh');
-    wrap.title = '냥봇(미터기 자동연동) 기록이 아직 없어요';
+    wrap.title = '냥봇 기록이 아직 없어요';
     return;
   }
   const ago = Date.now() - latest;
   txt.textContent = '냥봇 ' + _nyangbotAgo(ago);
   wrap.classList.toggle('fresh', ago < NYANGBOT_FRESH_MS);
-  wrap.title = `냥봇 마지막 갱신: ${formatKST(new Date(latest).toISOString())} (${latestName})`;
+  wrap.title = `냥봇 마지막 갱신: ${formatKST(new Date(latest).toISOString())}${latestName ? ` (${latestName})` : ''}`;
 }
-setInterval(updateNyangbotStatus, 30000);
+setInterval(() => {
+  updateNyangbotStatus();
+  if (!document.hidden) loadNyangbotSeen();
+}, 30000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) loadNyangbotSeen(); });
+loadNyangbotSeen();
 
 // ── 상점/물질변환 1틱 = 오드 에너지 40 → 충전 오드 칸(충전+아이템 총량)에 더하기/빼기 ──
 //  DB 함수(add_odd_charged)로 한 번에 더해서 PC 스크립트의 차감과 동시에 일어나도 안 꼬임
@@ -18631,7 +18657,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.05</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.06</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18654,7 +18680,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.05';
+  const CURRENT_VERSION = 'v2.06';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
