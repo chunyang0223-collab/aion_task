@@ -6119,7 +6119,7 @@ select.ctodo-select {
       <button id="reset-trigger" class="reset-trigger" aria-expanded="false" aria-controls="reset-popover" onclick="toggleResetInfo(event)" title="리셋 시각">
         리셋 정보 <span class="chev">▾</span>
       </button>
-      <button id="settings-trigger" class="settings-trigger" aria-expanded="false" aria-controls="settings-popover" onclick="toggleSettings(event)" title="화면 설정" aria-label="화면 설정"><svg class="nx-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg></button>
+      <button id="settings-trigger" class="settings-trigger" aria-expanded="false" aria-controls="settings-popover" onclick="toggleSettings(event)" title="메뉴 설정" aria-label="메뉴 설정"><svg class="nx-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg></button>
       <button id="logout-btn" onclick="logout()" style="
         display:none;padding:0.25rem 0.75rem;border-radius:var(--r-full);border:1px solid var(--border);
         background:transparent;color:var(--text-sub);font:var(--t-caption);
@@ -6140,10 +6140,8 @@ select.ctodo-select {
         <span class="reset-popover-value" id="reset-weekly-value">—</span>
       </div>
     </div>
-    <div id="settings-popover" class="settings-popover" role="region" aria-label="화면 설정">
-      <div class="settings-popover-title">캐릭터 카드 표시 설정</div>
-      <div id="settings-card-list"></div>
-      <div class="settings-popover-title settings-section-title">메뉴 표시 설정</div>
+    <div id="settings-popover" class="settings-popover" role="region" aria-label="메뉴 설정">
+      <div class="settings-popover-title">메뉴 표시 설정</div>
       <div id="settings-menu-list"></div>
       <div class="settings-popover-title settings-section-title">상단 요소 표시 설정</div>
       <div id="settings-ui-list"></div>
@@ -7237,7 +7235,6 @@ function buildSettingsList() {
   const hidden = getHiddenMenus();
   const list = document.getElementById('settings-menu-list');
   if (!list) return;
-  buildCardSettingsList();
   list.innerHTML = MENU_DEFS.filter(m => !_menuGatedOut(m.key)).map(m => {
     const on = !hidden.has(m.key);
     return '<div class="settings-row">' +
@@ -7261,43 +7258,6 @@ function buildSettingsList() {
         '</div>';
     }).join('');
   }
-}
-// 캐릭터 카드에 보여줄 항목 (v2.11) — 숨긴 항목만 이 기기에 사용자별로 저장. 이름은 늘 보임
-const CARD_STORE_KEY = 'aion2_hidden_card_items';
-const CARD_DEFS = [
-  { key: 'power',  label: '템·전투력' },
-  { key: 'odd',    label: '오드' },
-  { key: 'pct',    label: '완료율' },
-  { key: 'timer',  label: '오드 여유 시간' },
-  { key: 'sanct',  label: '성역' },
-  { key: 'nm',     label: '악몽' },
-  { key: 'kina',   label: '각인 키나' },
-  { key: 'unkina', label: '거래 가능 키나' },
-  { key: 'ap',     label: '어비스 포인트' },
-];
-function _hiddenCardStore() {
-  try { return JSON.parse(localStorage.getItem(CARD_STORE_KEY)) || {}; } catch (e) { return {}; }
-}
-function getHiddenCardItems() {
-  const keys = _hiddenCardStore()[_menuActorKey()];
-  return new Set(Array.isArray(keys) ? keys : []);
-}
-function toggleCardItem(e, btn, key) {
-  if (e) e.stopPropagation();   // 팝오버가 닫히지 않도록 버블링 차단
-  const hidden = getHiddenCardItems();
-  if (!hidden.delete(key)) hidden.add(key);
-  try { localStorage.setItem(CARD_STORE_KEY, JSON.stringify({ ..._hiddenCardStore(), [_menuActorKey()]: [...hidden] })); } catch (e) {}
-  const on = !hidden.has(key);
-  btn.classList.toggle('on', on);
-  btn.setAttribute('aria-checked', String(on));
-  renderOverview();
-}
-function buildCardSettingsList() {
-  const hidden = getHiddenCardItems();
-  document.getElementById('settings-card-list').innerHTML = CARD_DEFS.map(({ key, label }) => {
-    const on = !hidden.has(key);
-    return `<div class="settings-row"><span class="settings-row-label">${label}</span><button type="button" class="menu-toggle ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="캐릭터 카드에 ${label} 표시" onclick="toggleCardItem(event, this, '${key}')"><span class="menu-toggle-knob"></span></button></div>`;
-  }).join('');
 }
 function toggleMenu(e, btn, key) {
   if (e) e.stopPropagation();   // 팝오버가 닫히지 않도록 버블링 차단
@@ -10736,6 +10696,8 @@ const NX_ICON = {
   plus:   nxSvg('<path d="M12 6v12M6 12h12"/>', 18),
   adjust: nxSvg('<path d="M4 8h7M17 8h3M4 16h3M13 16h7"/><circle cx="14" cy="8" r="3"/><circle cx="10" cy="16" r="3"/>'),
   go:     nxSvg('<path d="M9 6l6 6-6 6"/>'),
+  card:   nxSvg('<rect x="4" y="5" width="16" height="14" rx="2.5"/><path d="M8 10h8M8 14h5"/>'),
+  close:  nxSvg('<path d="M7 7l10 10M17 7L7 17"/>'),
 };
 const nxHeart = on => `<svg class="nx-ico" width="16" height="16" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12 20S4 15 4 9.2A4.2 4.2 0 0 1 12 7.3 4.2 4.2 0 0 1 20 9.2C20 15 12 20 12 20z"/></svg>`;
 
@@ -10773,6 +10735,73 @@ function toggleOwnerFold(owner) {
   renderOverview();
 }
 
+// ── 캐릭터 카드에 보일 항목 (v2.11) ──
+//   이름 줄의 카드 버튼으로 여는 작은 창. 숨긴 항목만 이 PC에 사용자별로 저장하고, 두 사람 카드에 함께 적용. 이름은 늘 보임
+const CARD_STORE_KEY = 'aion2_hidden_card_items';
+const CARD_GROUPS = [
+  ['캐릭터', [['power', '템·전투력'], ['pct', '완료율']]],
+  ['오드', [['odd', '오드'], ['timer', '오드 여유 시간']]],
+  ['숙제', [['sanct', '성역'], ['nm', '악몽']]],
+  ['재화', [['kina', '각인 키나'], ['unkina', '거래 가능 키나'], ['ap', '어비스 포인트']]],
+];
+function _hiddenCardStore() {
+  try { return JSON.parse(localStorage.getItem(CARD_STORE_KEY)) || {}; } catch (e) { return {}; }
+}
+function getHiddenCardItems() {
+  const keys = _hiddenCardStore()[_menuActorKey()];
+  return new Set(Array.isArray(keys) ? keys : []);
+}
+function _saveHiddenCardItems(hidden) {
+  try { localStorage.setItem(CARD_STORE_KEY, JSON.stringify({ ..._hiddenCardStore(), [_menuActorKey()]: [...hidden] })); } catch (e) {}
+  renderOverview();
+  _syncCardPanel();
+}
+function toggleCardItem(key) {
+  const hidden = getHiddenCardItems();
+  if (!hidden.delete(key)) hidden.add(key);
+  _saveHiddenCardItems(hidden);
+}
+let _cardPanelOwner = null;   // 어느 이름 줄에서 열었는지 (닫혀 있으면 null)
+const _cardPanelButton = owner => document.querySelector(`.nx-cardset[data-owner="${owner}"]`);
+function _syncCardPanel() {
+  const hidden = getHiddenCardItems();
+  document.querySelectorAll('#card-panel [data-key]').forEach(b => {
+    const on = !hidden.has(b.dataset.key);
+    b.classList.toggle('is-on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  document.getElementById('card-panel-all').disabled = !hidden.size;
+}
+function closeCardPanel(refocus) {
+  if (!_cardPanelOwner) return;
+  const button = _cardPanelButton(_cardPanelOwner);
+  _cardPanelOwner = null;
+  document.getElementById('card-panel').remove();
+  if (button) { button.classList.remove('is-on'); button.setAttribute('aria-expanded', 'false'); if (refocus) button.focus(); }
+}
+function toggleCardPanel(owner) {
+  const same = _cardPanelOwner === owner;
+  closeCardPanel();
+  if (same) return;
+  _cardPanelOwner = owner;
+  const button = _cardPanelButton(owner);
+  button.classList.add('is-on');
+  button.setAttribute('aria-expanded', 'true');
+  document.body.insertAdjacentHTML('beforeend', `<div id="card-panel" class="nx-cardpanel" role="dialog" aria-label="캐릭터 카드에 보일 항목">
+    <div class="nx-cardhead"><h3>카드에 보일 항목</h3><button type="button" class="nx-btn is-icon" aria-label="닫기" title="닫기" onclick="closeCardPanel(true)">${NX_ICON.close}</button></div>
+    ${CARD_GROUPS.map(([title, items]) => `<div class="nx-cardgroup" role="group" aria-label="${title}"><span>${title}</span><div>${items.map(([key, label]) => `<button type="button" class="nx-tog" data-key="${key}" onclick="toggleCardItem('${key}')">${label}</button>`).join('')}</div></div>`).join('')}
+    <div class="nx-cardfoot"><span class="nx-meta">초록색만 카드에 보여요 · 이 PC에만 저장</span><button type="button" class="nx-btn" id="card-panel-all" onclick="_saveHiddenCardItems(new Set())">모두 보기</button></div>
+  </div>`);
+  _syncCardPanel();
+  // 버튼 바로 아래, 오른쪽 끝을 맞춤. 항목을 꺼서 카드가 짧아져도 창은 제자리에 둠
+  const panel = document.getElementById('card-panel'), at = button.getBoundingClientRect(), gap = nxRem() / 2;
+  panel.style.top = `${at.bottom + window.scrollY + gap}px`;
+  panel.style.left = `${Math.max(gap, Math.min(at.right, document.documentElement.clientWidth - gap) - panel.offsetWidth)}px`;
+  panel.scrollIntoView({ block: 'nearest' });
+}
+document.addEventListener('click', e => { if (_cardPanelOwner && !e.target.closest('#card-panel,.nx-cardset')) closeCardPanel(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCardPanel(true); });
+
 function nxOwnerHead(owner) {
   const memo = ((accountData[owner] || {}).memo || '').trim(), locked = isCardLocked(owner), open = !_foldedOwners.has(owner);
   return `<div class="nx-ownerhead is-${NX_OWNER[owner]}">
@@ -10781,6 +10810,7 @@ function nxOwnerHead(owner) {
     <span class="nx-kinasums">${buildKinaTotal(owner)}</span>
     <span class="nx-grow"></span>
     ${buildOddOwnerChip(owner)}
+    <button type="button" class="nx-btn is-icon nx-cardset ${_cardPanelOwner === owner ? 'is-on' : ''}" data-owner="${owner}" aria-haspopup="dialog" aria-expanded="${_cardPanelOwner === owner}" aria-label="캐릭터 카드에 보일 항목 고르기" title="카드에 보일 항목 고르기" onclick="toggleCardPanel('${owner}')">${NX_ICON.card}</button>
     <button type="button" class="nx-btn is-icon ${locked ? 'is-on' : ''}" onclick="toggleCardLock(event, '${owner}')" aria-pressed="${locked}" aria-label="${owner} 카드 순서 잠금" title="${locked ? '카드 순서 잠금 중 · 누르면 해제' : '카드 순서 잠그기 (드래그 이동 방지)'}">${locked ? NX_ICON.lock : NX_ICON.unlock}</button>
     <button type="button" class="nx-btn is-soft odd-batch-btn" onclick="openOddBatchModal('${owner}')">오드 일괄 적용</button>
   </div>`;
@@ -15249,7 +15279,8 @@ function buildKinaRows(char, engraved, unengraved) {
 }
 // 어비스 포인트 : abyss_point / abyss_point_observed_at (v2.11, 아직 값이 없으면 '-')
 function buildAbyssPoint(char) {
-  return `<div class="nx-ap">${_numCell('어비스 포인트', _kinaInfo(char.abyss_point, char.abyss_point_observed_at))}</div>`;
+  const k = _kinaInfo(char.abyss_point, char.abyss_point_observed_at);
+  return `<div class="nx-ap ${k.stale ? 'stale' : ''}" title="어비스 포인트 · ${k.title}"><span>어비스 포인트</span><b>${k.text}</b></div>`;
 }
 // 창고 키나 — 창고는 계정이 함께 쓰므로 계정마다 가장 최근 값 하나만 (v2.08)
 //   냥봇이 접속한 캐릭 줄에 적음. 다른 계정 캐릭(aw_separate, 제작냥이)은 창고도 따로라 더함
@@ -20259,14 +20290,14 @@ html.nx .nx-kina .mini-kina-label{
   font:var(--t-caption)
 }
 
-html.nx :is(.nx-kina,.nx-ap) .mini-kina-val{
+html.nx .nx-kina .mini-kina-val{
   font:var(--t-body);
   font-family:var(--font-num);
   font-variant-numeric:tabular-nums;
   color:var(--c-text)
 }
 
-html.nx :is(.nx-kina,.nx-ap) .mini-kina.stale .mini-kina-val{
+html.nx .nx-kina .mini-kina.stale .mini-kina-val{
   color:var(--c-neutral-soft)
 }
 
@@ -20274,11 +20305,82 @@ html.nx :is(.nx-kina,.nx-ap) .mini-kina.stale .mini-kina-val{
   font-family:var(--font-body)
 }
 
-/* 어비스 포인트 : 한 줄. 성역 네 칸 옆에서는 키나처럼 위 이름 · 아래 숫자 */
+/* 어비스 포인트 : 오드 여유 시간과 같은 평범한 글자. 성역 네 칸 옆에서는 두 줄로 */
 
-html.nx .is-stack .nx-ap .mini-kina{
+.nx-ap{
+  display:flex;
+  gap:0.25rem;
+  white-space:nowrap;
+  color:var(--c-text-muted);
+  font:var(--t-caption)
+}
+
+.nx-ap b{
+  color:var(--c-text);
+  font:inherit
+}
+
+.nx-ap.stale b{
+  color:var(--c-neutral-soft)
+}
+
+.is-stack .nx-ap{
   flex-direction:column;
   gap:0
+}
+
+/* 카드에 보일 항목을 고르는 창 */
+
+.nx-cardpanel{
+  position:absolute;
+  z-index:110;
+  box-sizing:border-box;
+  width:min(26.5rem,calc(100vw - 1rem));
+  padding:0.75rem 1rem;
+  border-radius:var(--r-lg);
+  border:1px solid var(--c-border);
+  background-color:var(--c-surface);
+  box-shadow:var(--sh-pop)
+}
+
+.nx-cardgroup{
+  display:flex;
+  align-items:flex-start;
+  gap:0.75rem;
+  padding:0.5rem 0
+}
+
+.nx-cardgroup>span{
+  flex:none;
+  width:3rem;
+  color:var(--c-text-muted);
+  font:var(--t-body);
+  line-height:var(--tap)
+}
+
+.nx-cardgroup>div{
+  display:flex;
+  flex-wrap:wrap;
+  gap:0.5rem
+}
+
+.nx-cardgroup .nx-tog:not(.is-on){
+  background-color:var(--c-surface-muted);
+  color:var(--c-text-muted)
+}
+
+.nx-cardfoot{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:0.5rem;
+  margin-top:0.5rem;
+  padding-top:0.75rem;
+  border-top:1px solid var(--c-border)
+}
+
+.nx-cardfoot .nx-btn:disabled{
+  visibility:hidden
 }
 
 /* 이름 줄 거래 가능 키나 총합 : 위 이름, 아래 "총합 (창고 ○○)" */
