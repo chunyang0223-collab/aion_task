@@ -10738,7 +10738,7 @@ function nxOwnerHead(owner) {
   return `<div class="nx-ownerhead is-${NX_OWNER[owner]}">
     <button type="button" class="nx-ownername" aria-expanded="${open}" aria-label="${owner} 캐릭터 카드" title="${open ? '캐릭터 카드 접기' : '캐릭터 카드 펼치기'}" onclick="toggleOwnerFold('${owner}')"><i class="nx-cat"></i>${owner}<span class="nx-chev">${NX_ICON.go}</span></button>
     <button type="button" class="nx-btn is-memo owner-memo-btn2 ${memo ? 'is-on' : ''}" onclick="openMemoModal('${owner}')" title="${memo ? escapeAttr(memo) : '메모 추가'}">${NX_ICON.memo}<span class="nx-ellip">${memo ? escapeHtml(memo.replace(/\s+/g, ' ')) : '메모'}</span></button>
-    ${buildKinaTotal(owner)}
+    <span class="nx-kinasums">${buildKinaTotal(owner)}${buildWarehouseKina(owner)}</span>
     <span class="nx-grow"></span>
     ${buildOddOwnerChip(owner)}
     <button type="button" class="nx-btn is-icon ${locked ? 'is-on' : ''}" onclick="toggleCardLock(event, '${owner}')" aria-pressed="${locked}" aria-label="${owner} 카드 순서 잠금" title="${locked ? '카드 순서 잠금 중 · 누르면 해제' : '카드 순서 잠그기 (드래그 이동 방지)'}">${locked ? NX_ICON.lock : NX_ICON.unlock}</button>
@@ -15181,6 +15181,19 @@ function buildKinaTotal(owner) {
   const title = !seen.length ? '아직 냥봇 관측 없음' : partial ? `${all.length}캐릭 중 ${seen.length}캐릭만 확인된 합계` : `${all.length}캐릭 합계`;
   return `<span class="nx-kinasum" title="비각인 키나 총합 · ${title}"><span>비각인 키나 총합</span><b>${text}</b>${partial ? `<small>${seen.length}/${all.length}캐릭</small>` : ''}</span>`;
 }
+// 창고 키나 — 창고는 계정이 함께 쓰므로 계정마다 가장 최근 값 하나만 (v2.08)
+//   냥봇이 접속한 캐릭 줄에 적음. 다른 계정 캐릭(aw_separate, 제작냥이)은 창고도 따로라 더함
+function buildWarehouseKina(owner) {
+  const latest = {};   // 계정 → 가장 최근에 확인된 캐릭
+  allChars.filter(c => c.owner === owner && c.warehouse_kina !== null && c.warehouse_kina !== undefined).forEach(c => {
+    const key = c.aw_separate ? c.id : 'main', time = r => new Date(r.warehouse_kina_observed_at || 0).getTime();
+    if (!latest[key] || time(c) > time(latest[key])) latest[key] = c;
+  });
+  const rows = Object.values(latest);
+  if (!rows.length) return '';
+  const title = rows.map(c => `${c.aw_separate ? c.name : owner} 계정 ${Number(c.warehouse_kina).toLocaleString()}${c.warehouse_kina_observed_at ? ` (관측 ${formatKST(c.warehouse_kina_observed_at)})` : ''}`).join('\n');
+  return `<span class="nx-kinasum" title="${escapeAttr('창고 키나 (비각인 총합과 별도)\n' + title)}"><span>창고</span><b>${rows.reduce((sum, c) => sum + Number(c.warehouse_kina), 0).toLocaleString()}</b></span>`;
+}
 
 // ── 냥봇 마지막 갱신 표시 ──
 //  냥봇이 적는 모든 기록 중 가장 최근 시각을 보여준다 (v2.06)
@@ -18666,7 +18679,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.07</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.08</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18689,7 +18702,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.07';
+  const CURRENT_VERSION = 'v2.08';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
@@ -20147,6 +20160,12 @@ html.nx .nx-kina .mini-kina{
 
 .nx-kina .mini-kina-val{
   text-align:right
+}
+
+.nx-kinasums{
+  display:inline-flex;
+  flex-shrink:0;
+  gap:0.75rem
 }
 
 .nx-kinasum{
@@ -22264,8 +22283,10 @@ html.nx #info-page .if-head{
     grid-column:1;
     grid-row:auto
   }
+}
 
-  /* 이름 줄 : 비각인 키나 총합만 아랫줄로 */
+@media(max-width:51.9rem){
+  /* 이름 줄 : 키나 합계만 아랫줄로 */
 
   .nx-ownerhead{
     flex-wrap:wrap;
@@ -22276,7 +22297,7 @@ html.nx #info-page .if-head{
     flex:1 1 2.5rem
   }
 
-  .nx-ownerhead .nx-kinasum{
+  .nx-ownerhead .nx-kinasums{
     order:1;
     flex-basis:100%
   }
