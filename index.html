@@ -6119,7 +6119,7 @@ select.ctodo-select {
       <button id="reset-trigger" class="reset-trigger" aria-expanded="false" aria-controls="reset-popover" onclick="toggleResetInfo(event)" title="리셋 시각">
         리셋 정보 <span class="chev">▾</span>
       </button>
-      <button id="settings-trigger" class="settings-trigger" aria-expanded="false" aria-controls="settings-popover" onclick="toggleSettings(event)" title="메뉴 설정" aria-label="메뉴 설정"><svg class="nx-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg></button>
+      <button id="settings-trigger" class="settings-trigger" aria-expanded="false" aria-controls="settings-popover" onclick="toggleSettings(event)" title="화면 설정" aria-label="화면 설정"><svg class="nx-ico" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v2.500M12 18.500V21M3 12h2.500M18.500 12H21M5.600 5.600l1.800 1.800M16.600 16.600l1.800 1.800M5.600 18.400l1.800-1.800M16.600 7.400l1.800-1.800"/></svg></button>
       <button id="logout-btn" onclick="logout()" style="
         display:none;padding:0.25rem 0.75rem;border-radius:var(--r-full);border:1px solid var(--border);
         background:transparent;color:var(--text-sub);font:var(--t-caption);
@@ -6140,8 +6140,10 @@ select.ctodo-select {
         <span class="reset-popover-value" id="reset-weekly-value">—</span>
       </div>
     </div>
-    <div id="settings-popover" class="settings-popover" role="region" aria-label="메뉴 설정">
-      <div class="settings-popover-title">메뉴 표시 설정</div>
+    <div id="settings-popover" class="settings-popover" role="region" aria-label="화면 설정">
+      <div class="settings-popover-title">캐릭터 카드 표시 설정</div>
+      <div id="settings-card-list"></div>
+      <div class="settings-popover-title settings-section-title">메뉴 표시 설정</div>
       <div id="settings-menu-list"></div>
       <div class="settings-popover-title settings-section-title">상단 요소 표시 설정</div>
       <div id="settings-ui-list"></div>
@@ -7235,6 +7237,7 @@ function buildSettingsList() {
   const hidden = getHiddenMenus();
   const list = document.getElementById('settings-menu-list');
   if (!list) return;
+  buildCardSettingsList();
   list.innerHTML = MENU_DEFS.filter(m => !_menuGatedOut(m.key)).map(m => {
     const on = !hidden.has(m.key);
     return '<div class="settings-row">' +
@@ -7258,6 +7261,43 @@ function buildSettingsList() {
         '</div>';
     }).join('');
   }
+}
+// 캐릭터 카드에 보여줄 항목 (v2.11) — 숨긴 항목만 이 기기에 사용자별로 저장. 이름은 늘 보임
+const CARD_STORE_KEY = 'aion2_hidden_card_items';
+const CARD_DEFS = [
+  { key: 'power',  label: '템·전투력' },
+  { key: 'odd',    label: '오드' },
+  { key: 'pct',    label: '완료율' },
+  { key: 'timer',  label: '오드 여유 시간' },
+  { key: 'sanct',  label: '성역' },
+  { key: 'nm',     label: '악몽' },
+  { key: 'kina',   label: '각인 키나' },
+  { key: 'unkina', label: '거래 가능 키나' },
+  { key: 'ap',     label: '어비스 포인트' },
+];
+function _hiddenCardStore() {
+  try { return JSON.parse(localStorage.getItem(CARD_STORE_KEY)) || {}; } catch (e) { return {}; }
+}
+function getHiddenCardItems() {
+  const keys = _hiddenCardStore()[_menuActorKey()];
+  return new Set(Array.isArray(keys) ? keys : []);
+}
+function toggleCardItem(e, btn, key) {
+  if (e) e.stopPropagation();   // 팝오버가 닫히지 않도록 버블링 차단
+  const hidden = getHiddenCardItems();
+  if (!hidden.delete(key)) hidden.add(key);
+  try { localStorage.setItem(CARD_STORE_KEY, JSON.stringify({ ..._hiddenCardStore(), [_menuActorKey()]: [...hidden] })); } catch (e) {}
+  const on = !hidden.has(key);
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-checked', String(on));
+  renderOverview();
+}
+function buildCardSettingsList() {
+  const hidden = getHiddenCardItems();
+  document.getElementById('settings-card-list').innerHTML = CARD_DEFS.map(({ key, label }) => {
+    const on = !hidden.has(key);
+    return `<div class="settings-row"><span class="settings-row-label">${label}</span><button type="button" class="menu-toggle ${on ? 'on' : ''}" role="switch" aria-checked="${on}" aria-label="캐릭터 카드에 ${label} 표시" onclick="toggleCardItem(event, this, '${key}')"><span class="menu-toggle-knob"></span></button></div>`;
+  }).join('');
 }
 function toggleMenu(e, btn, key) {
   if (e) e.stopPropagation();   // 팝오버가 닫히지 않도록 버블링 차단
@@ -10746,6 +10786,41 @@ function nxOwnerHead(owner) {
   </div>`;
 }
 
+// 카드 아래쪽 : 설정에서 켠 항목만 모아 빈 줄 없이 채운다 (v2.11)
+//   부캐 카드는 왼쪽(오드 여유·키나·어비스 포인트)과 오른쪽(성역·악몽)을 한 줄씩 짝지음.
+//   휴식 캐릭은 내용만 비우고 자리는 남겨 옆 카드와 줄을 맞춤
+function nxFacts(c, v, main, on) {
+  const rest = v.resting, both = on('kina') && on('unkina');
+  const timer = on('timer') && { html: rest ? '' : buildOddTimer(c) };
+  const kina = (on('kina') || on('unkina')) && { html: buildKinaRows(c, on('kina'), on('unkina')), wide: both };
+  const ap = on('ap') && { html: buildAbyssPoint(c) };
+  const tiles = on('sanct') && { html: rest ? '' : `<div class="nx-tiles">${v.sanct.map(nxTile).join('')}</div>` };
+  const nm = on('nm') && { html: rest ? '' : `<span class="nx-nm ${v.nmBad ? 'is-bad' : ''}" title="악몽 ${v.nm}장${v.nmBad ? ' (주의)' : ''}">악몽 ${v.nm}</span>` };
+  // 오드를 숨기면 그 줄에 있던 완료율·휴식 표시가 이쪽으로 내려온다
+  const status = !on('odd') && (rest || on('pct')) && { html: nxStatus(v, on) };
+  const html = list => list.map(x => x.html).join('');
+
+  if (main) {
+    const text = [timer, ap].filter(Boolean), right = [tiles, nm, status].filter(Boolean);
+    if (!text.length && !kina && !right.length) return '';
+    return `<div class="nx-facts">
+      <div class="nx-factl">${text.length ? `<div class="nx-facttext">${html(text)}</div>` : ''}${kina ? kina.html : ''}</div>
+      <div class="nx-factr">${right.map(x => `<span>${x.html}</span>`).join('')}</div>
+    </div>`;
+  }
+  // 키나 두 칸은 폭이 넓어, 오른쪽 항목은 짧은 줄(오드 여유·어비스 포인트)부터 채우고 남을 때만 키나 옆에 둔다
+  const right = [tiles, nm, status].filter(Boolean), rows = [];
+  const firstWide = both && !timer && tiles;   // 성역 네 칸은 키나 두 칸 옆에 못 들어감
+  if (firstWide && !ap) { rows.push([nm, right.shift()]); if (nm) right.shift(); }
+  (firstWide && ap ? [ap, kina] : [timer, kina, ap]).filter(Boolean).forEach(x => rows.push([x]));
+  const free = rows.filter(row => row.length === 1);
+  [...free.filter(([l]) => !l.wide), ...free.filter(([l]) => l.wide)].forEach(row => row.push(right.shift()));
+  right.forEach(x => rows.push([null, x]));
+  if (!rows.length) return '';
+  return `<div class="nx-facts">${rows.map(([l, r]) => `<div class="nx-fact ${l === ap && r === tiles ? 'is-stack' : ''}"><div class="nx-factl">${l ? l.html : ''}</div>${r ? r.html : ''}</div>`).join('')}</div>`;
+}
+const nxStatus = (v, on) => v.resting ? '<span class="nx-badge is-rest">휴식</span>' : on('pct') ? `<span class="nx-pcttext" title="이번 주 숙제 완료율">완료 ${v.pct}%</span>` : '';
+
 // 캐릭터 카드 — slot 9는 대표(본캐) 줄
 function nxCharCard(c, owner, slot) {
   const main = slot === 9;
@@ -10754,23 +10829,20 @@ function nxCharCard(c, owner, slot) {
       ondragover="dragOver(event)" ondragleave="this.classList.remove('drag-over')" ondrop="dropChar(event, '${owner}', ${slot})"
       onclick="openAddChar('${owner}', ${slot})" aria-label="${owner} ${main ? '대표' : slot + '번'} 칸에 캐릭터 추가">${NX_ICON.plus}${main ? '<span>대표 캐릭터</span>' : ''}</button>`;
   }
-  const v = nxView(c);
-  return `<article class="nx-char ${main ? 'is-main' : ''} ${v.resting ? 'is-rest' : ''} ${c.is_favorite ? 'is-fav' : ''}"
+  const v = nxView(c), hidden = getHiddenCardItems(), on = key => !hidden.has(key);
+  return `<article class="nx-char ${main ? 'is-main' : ''} ${on('odd') ? '' : 'no-odd'} ${v.resting ? 'is-rest' : ''} ${c.is_favorite ? 'is-fav' : ''}"
     draggable="${!isCardLocked(owner)}" data-char-id="${c.id}" data-owner="${owner}" data-slot="${slot}"
     ondragstart="dragStart(event, '${c.id}', '${owner}', ${slot})" ondragover="dragOver(event)" ondragleave="this.classList.remove('drag-over')"
     ondrop="dropChar(event, '${owner}', ${slot})" ondragend="dragEnd(event)" onclick="openDetail('${c.id}')">
     <div class="nx-charhead">
       <button type="button" class="nx-heart ${c.is_favorite ? 'is-on' : ''}" aria-pressed="${!!c.is_favorite}" aria-label="${escapeAttr(c.name || '')} 즐겨찾기" onclick="toggleFav(event,'${c.id}')">${nxHeart(c.is_favorite)}</button>
-      ${main ? '<span class="nx-badge is-main">Main</span>' : ''}${nxName(c)}<span class="nx-meta">템 ${c.item_level || 0} · ${formatCp(c.combat_power || 0)}</span>
+      ${main ? '<span class="nx-badge is-main">Main</span>' : ''}${nxName(c)}${on('power') ? `<span class="nx-meta">템 ${c.item_level || 0} · ${formatCp(c.combat_power || 0)}</span>` : ''}
     </div>
-    <div class="nx-odd">
-      <div class="nx-oddnum"><b>${v.odd}</b><span>/ 840</span><em>+${v.oddPlus.toLocaleString()}</em>${v.resting ? '<span class="nx-badge is-rest">휴식</span>' : `<span class="nx-pcttext" title="이번 주 숙제 완료율">완료 ${v.pct}%</span>`}</div>
+    ${on('odd') ? `<div class="nx-odd">
+      <div class="nx-oddnum"><b>${v.odd}</b><span>/ 840</span><em>+${v.oddPlus.toLocaleString()}</em>${nxStatus(v, on)}</div>
       <span class="nx-meter ${v.oddWarn ? 'is-warn' : ''}" role="img" aria-label="오드 ${v.odd} / 840"><i style="width:${v.oddPct}%"></i></span>
-    </div>
-    <div class="nx-facts">
-      <div class="nx-fact">${v.resting ? '' : `${buildOddTimer(c)}<div class="nx-tiles">${v.sanct.map(nxTile).join('')}</div>`}</div>
-      <div class="nx-fact">${buildKinaRows(c)}${v.resting ? '' : `<span class="nx-nm ${v.nmBad ? 'is-bad' : ''}" title="악몽 ${v.nm}장${v.nmBad ? ' (주의)' : ''}">악몽 ${v.nm}</span>`}</div>
-    </div>
+    </div>` : ''}
+    ${nxFacts(c, v, main, on)}
   </article>`;
 }
 
@@ -15168,12 +15240,16 @@ function _kinaInfo(value, observedAt) {
 // 숫자는 --font-num(Jua, 0~9 폭이 같음), 쉼표만 본문 글꼴 (Jua 쉼표는 작은 크기에서 마침표처럼 보임) (v2.09)
 const _kinaNum = text => String(text).replace(/,/g, '<span class="k-sep">,</span>');
 // 카드 키나 두 칸 : 각인 | 거래 가능(비각인) — 위 이름, 아래 숫자 (v2.09). 회색은 24시간 넘은 값에만, 0은 진하게 (v2.10)
-function buildKinaRows(char) {
-  const cell = (label, k) => `<div class="mini-kina ${k.stale ? 'stale' : ''}" title="${label} · ${k.title}">
+const _numCell = (label, k) => `<div class="mini-kina ${k.stale ? 'stale' : ''}" title="${label} · ${k.title}">
     <span class="mini-kina-label">${label}</span>
     <span class="mini-kina-val">${_kinaNum(k.text)}</span>
   </div>`;
-  return `<div class="nx-kina">${cell('각인 키나', _kinaInfo(char.engraved_kina, char.kina_observed_at))}${cell('거래 가능 키나', _kinaInfo(char.unengraved_kina, char.unengraved_kina_observed_at))}</div>`;
+function buildKinaRows(char, engraved, unengraved) {
+  return `<div class="nx-kina ${engraved && unengraved ? 'is-two' : ''}">${engraved ? _numCell('각인 키나', _kinaInfo(char.engraved_kina, char.kina_observed_at)) : ''}${unengraved ? _numCell('거래 가능 키나', _kinaInfo(char.unengraved_kina, char.unengraved_kina_observed_at)) : ''}</div>`;
+}
+// 어비스 포인트 : abyss_point / abyss_point_observed_at (v2.11, 아직 값이 없으면 '-')
+function buildAbyssPoint(char) {
+  return `<div class="nx-ap">${_numCell('어비스 포인트', _kinaInfo(char.abyss_point, char.abyss_point_observed_at))}</div>`;
 }
 // 창고 키나 — 창고는 계정이 함께 쓰므로 계정마다 가장 최근 값 하나만 (v2.08)
 //   냥봇이 접속한 캐릭 줄에 적음. 다른 계정 캐릭(aw_separate, 제작냥이)은 창고도 따로라 더함
@@ -18689,7 +18765,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
   #vsw-overlay .vsw-btn.primary { background: var(--sage); color:var(--c-on-fill); border-color: var(--sage); }
 </style>
 
-<button id="vsw-badge" onclick="vswOpen()">v2.10</button>
+<button id="vsw-badge" onclick="vswOpen()">v2.11</button>
 
 <div id="vsw-overlay" onclick="vswClose()">
   <div class="vsw-card" onclick="event.stopPropagation()">
@@ -18712,7 +18788,7 @@ window.addSelectedDungeonsToExpedition = addSelectedDungeonsToExpedition;
 
 <script>
 (function() {
-  const CURRENT_VERSION = 'v2.10';
+  const CURRENT_VERSION = 'v2.11';
   const VERSIONS_URL = '/aion_task/versions.json';
 
   function openModal() {
@@ -20165,11 +20241,15 @@ html.nx .nx-kina .mini-kina{
   flex-direction:column;
   align-items:flex-start;
   gap:0;
-  min-width:4.75rem
+  min-width:4.5rem
+}
+
+html.nx .nx-kina .mini-kina:not(:last-child){
+  padding-right:0.25rem
 }
 
 html.nx .nx-kina .mini-kina+.mini-kina{
-  padding-left:0.625rem;
+  padding-left:0.5rem;
   border-left:1px solid var(--c-border)
 }
 
@@ -20177,19 +20257,26 @@ html.nx .nx-kina .mini-kina-label{
   font:var(--t-caption)
 }
 
-html.nx .nx-kina .mini-kina-val{
+html.nx :is(.nx-kina,.nx-ap) .mini-kina-val{
   font:var(--t-body);
   font-family:var(--font-num);
   font-variant-numeric:tabular-nums;
   color:var(--c-text)
 }
 
-html.nx .nx-kina .mini-kina.stale .mini-kina-val{
+html.nx :is(.nx-kina,.nx-ap) .mini-kina.stale .mini-kina-val{
   color:var(--c-neutral-soft)
 }
 
 .k-sep{
   font-family:var(--font-body)
+}
+
+/* 어비스 포인트 : 한 줄. 성역 네 칸 옆에서는 키나처럼 위 이름 · 아래 숫자 */
+
+html.nx .is-stack .nx-ap .mini-kina{
+  flex-direction:column;
+  gap:0
 }
 
 /* 이름 줄 거래 가능 키나 총합 : 위 이름, 아래 "총합 (창고 ○○)" */
@@ -20427,12 +20514,6 @@ html.nx .odd-owner-chip{
   min-height:var(--tile)
 }
 
-/* 키나 두 칸 옆 악몽 : 두 칸 높이의 가운데 (v2.09) */
-
-.nx-fact:last-child{
-  align-items:center
-}
-
 /* 대표 캐릭터 줄 : 두 사람의 칸 시작 위치가 같도록 비율로 나눔 */
 
 .nx-char.is-main,.nx-empty.is-main{
@@ -20441,41 +20522,53 @@ html.nx .odd-owner-chip{
 
 .nx-char.is-main{
   display:grid;
-  grid-template-columns:minmax(0,4.7fr) minmax(0,4fr) minmax(0,10fr);
+  grid-template-columns:minmax(12.75rem,4fr) minmax(10.75rem,3.4fr) minmax(0,10.6fr);
   -moz-column-gap:1rem;
        column-gap:1rem;
   align-items:center
 }
 
+.nx-char.is-main.no-odd{
+  grid-template-columns:minmax(16rem,5fr) minmax(0,13fr)
+}
+
+/* 왼쪽 : 오드 여유·어비스 포인트 두 줄 | 키나, 오른쪽 : 성역·악몽 */
+
 .is-main .nx-facts{
   margin-top:0px;
-  display:grid;
+  flex-direction:row;
   align-items:center;
-  -moz-column-gap:0.75rem;
-       column-gap:0.75rem;
-  grid-template-columns:minmax(0,1fr) 10.625rem auto minmax(3.25rem,auto)
+  gap:0.5rem
 }
 
-.is-main .nx-fact{
-  display:contents
+.is-main .nx-factl{
+  display:flex;
+  flex:1;
+  min-width:0;
+  align-items:center;
+  gap:0.5rem
 }
 
-.is-main .nx-tiles{
-  grid-area:1/3
+.is-main .nx-facttext{
+  flex:1;
+  min-width:0
 }
 
-.is-main .nx-nm{
-  grid-area:1/4;
-  justify-self:end
+.is-main .nx-kina.is-two{
+  flex:none;
+  width:10.625rem
 }
 
-html.nx .is-main .mini-timer{
-  grid-area:1/1
+.is-main .nx-factr{
+  display:flex;
+  align-items:center;
+  gap:0.5rem
 }
 
-.is-main .nx-kina{
-  grid-area:1/2;
-  grid-template-rows:none
+.is-main .nx-factr>span{
+  display:flex;
+  min-width:3.25rem;
+  justify-content:flex-end
 }
 
 .nx-empty{
@@ -22311,15 +22404,30 @@ html.nx #info-page .if-head{
     grid-column:1
   }
 
+  .nx-char.is-main.no-odd{
+    grid-template-columns:minmax(0,1fr) minmax(0,1fr)
+  }
+
   .is-main .nx-facts{
-    display:flex;
-    align-items:stretch;
+    align-items:flex-start;
     grid-column:2;
     grid-row:1/3
   }
 
-  .is-main .nx-fact{
-    display:flex
+  .is-main.no-odd .nx-facts{
+    grid-row:1
+  }
+
+  .is-main .nx-factl{
+    flex-direction:column;
+    align-items:stretch;
+    gap:0.25rem
+  }
+
+  .is-main .nx-factr{
+    flex-direction:column;
+    align-items:flex-end;
+    gap:0.25rem
   }
 }
 
@@ -22328,11 +22436,11 @@ html.nx #info-page .if-head{
     grid-template-columns:repeat(2,minmax(0,1fr))
   }
 
-  .nx-char.is-main{
+  .nx-char.is-main,.nx-char.is-main.no-odd{
     grid-template-columns:minmax(0,1fr)
   }
 
-  .is-main :is(.nx-odd,.nx-facts){
+  .is-main :is(.nx-odd,.nx-facts),.is-main.no-odd .nx-facts{
     grid-column:1;
     grid-row:auto
   }
