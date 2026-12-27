@@ -10818,10 +10818,10 @@ function nxOwnerHead(owner) {
 
 // 카드 아래쪽 : 설정에서 켠 항목만 모아 빈 줄 없이 채운다 (v2.11)
 //   부캐 카드는 왼쪽(오드 여유·어비스 포인트·키나)과 오른쪽(성역·악몽)을 한 줄씩 짝지음.
-//   휴식 캐릭은 내용만 비우고 자리는 남겨 옆 카드와 줄을 맞춤
+//   휴식 캐릭은 오드 여유를 '-'로 적고 성역·악몽만 비워 옆 카드와 줄을 맞춤
 function nxFacts(c, v, main, on) {
   const rest = v.resting, both = on('kina') && on('unkina');
-  const timer = on('timer') && { html: rest ? '' : buildOddTimer(c) };
+  const timer = on('timer') && { html: rest ? '<div class="mini-timer"><span class="mini-timer-label">오드 여유</span><span class="mini-timer-val">-</span></div>' : buildOddTimer(c) };
   const kina = (on('kina') || on('unkina')) && { html: buildKinaRows(c, on('kina'), on('unkina')), wide: both };
   const ap = on('ap') && { html: buildAbyssPoint(c) };
   const tiles = on('sanct') && { html: rest ? '' : `<div class="nx-tiles">${v.sanct.map(nxTile).join('')}</div>` };
@@ -10847,7 +10847,7 @@ function nxFacts(c, v, main, on) {
   [...free.filter(([l]) => !l.wide), ...free.filter(([l]) => l.wide)].forEach(row => row.push(right.shift()));
   right.forEach(x => rows.push([null, x]));
   if (!rows.length) return '';
-  return `<div class="nx-facts">${rows.map(([l, r]) => `<div class="nx-fact ${l === ap && r === tiles ? 'is-stack' : ''}"><div class="nx-factl">${l ? l.html : ''}</div>${r ? r.html : ''}</div>`).join('')}</div>`;
+  return `<div class="nx-facts">${rows.map(([l, r]) => `<div class="nx-fact ${l === ap && r === tiles ? 'is-stack' : ''} ${r ? 'has-side' : ''}"><div class="nx-factl">${l ? l.html : ''}</div>${r ? r.html : ''}</div>`).join('')}</div>`;
 }
 const nxStatus = (v, on) => v.resting ? '<span class="nx-badge is-rest">휴식</span>' : on('pct') ? `<span class="nx-pcttext" title="이번 주 숙제 완료율">완료 ${v.pct}%</span>` : '';
 
@@ -20237,6 +20237,12 @@ html.nx :focus-visible{
   font:var(--t-caption)
 }
 
+/* 휴식 표시가 줄을 밀어 옆 카드와 1px 어긋나지 않게 */
+
+.nx-oddnum .nx-badge{
+  margin-block:-0.125rem
+}
+
 html.nx .mini-timer,html.nx .mini-kina{
   margin:0px;
   display:flex;
@@ -20258,27 +20264,41 @@ html.nx :is(.mini-timer-val,.mini-kina-val){
   font-variant-numeric:tabular-nums
 }
 
-/* 각인 | 거래 가능 키나 : 두 칸 나란히, 위 이름 · 아래 숫자. 칸 폭 고정 → 카드마다 숫자 시작 위치가 같음 (v2.09)
+/* 오드 여유·어비스 포인트 : 이름은 왼쪽, 값은 같은 오른쪽 끝선. 폭은 성역 네 칸을 뺀 나머지 */
+
+.nx-facts{
+  --fact-text:min(7.5rem,100% - var(--tile)*4 - 0.625rem)
+}
+
+html.nx .nx-facts :is(.mini-timer,.nx-ap){
+  width:100%;
+  justify-content:space-between;
+  gap:0.125rem
+}
+
+/* 각인 | 거래 가능 키나 : 두 칸 나란히, 위 이름 · 아래 숫자. 첫 칸 폭 고정 → 자릿수와 상관없이 세로선 위치가 같음
    숫자는 --font-num(Jua) : 본문 글꼴은 숫자 폭이 1·2만 좁아 tabular-nums가 듣지 않음. 회색은 24시간 넘은 값(.stale)에만 */
 
 .nx-kina{
-  display:flex;
-  min-width:0;
-  align-items:stretch
+  min-width:0
+}
+
+.nx-kina.is-two{
+  display:grid;
+  grid-template-columns:minmax(4.5rem,max-content) max-content
 }
 
 html.nx .nx-kina .mini-kina{
   display:flex;
   flex-direction:column;
   align-items:flex-start;
-  gap:0;
-  min-width:4.5rem
+  gap:0
 }
 
-/* 오른쪽에 자리가 있을 때만 세로선 앞을 띄움 */
+/* 오른쪽에 자리가 있을 때는 세로선 앞을 띄움 */
 
-html.nx :is(.is-main,.nx-factl:last-child) .nx-kina .mini-kina:not(:last-child){
-  padding-right:0.25rem
+:is(.is-main,.nx-fact:not(.has-side)) .nx-kina.is-two{
+  grid-template-columns:minmax(5.25rem,max-content) max-content
 }
 
 html.nx .nx-kina .mini-kina+.mini-kina{
@@ -20293,6 +20313,9 @@ html.nx .nx-kina .mini-kina-label{
 html.nx .nx-kina .mini-kina-val{
   font:var(--t-body);
   font-family:var(--font-num);
+  line-height:1.125rem;
+  position:relative;
+  top:0.0625rem;   /* Jua는 줄 가운데보다 위에 그려짐 */
   font-variant-numeric:tabular-nums;
   color:var(--c-text)
 }
@@ -20301,8 +20324,11 @@ html.nx .nx-kina .mini-kina.stale .mini-kina-val{
   color:var(--c-neutral-soft)
 }
 
+/* 쉼표 글꼴이 줄 높이를 밀지 않게 → 쉼표 없는 0도 같은 높이 */
+
 .k-sep{
-  font-family:var(--font-body)
+  font-family:var(--font-body);
+  line-height:0
 }
 
 /* 어비스 포인트 : 오드 여유 시간과 같은 평범한 글자. 성역 네 칸 옆에서는 두 줄로 */
@@ -20618,6 +20644,17 @@ html.nx .odd-owner-chip{
   min-height:var(--tile)
 }
 
+.nx-fact>.nx-factl:has(.mini-timer,.nx-ap){
+  flex:none;
+  width:var(--fact-text)
+}
+
+/* 키나 이름도 윗줄들과 같은 간격으로 */
+
+.nx-fact:not(:first-child):not(.has-side) .nx-kina{
+  margin-top:0.125rem
+}
+
 /* 대표 캐릭터 줄 : 두 사람의 칸 시작 위치가 같도록 비율로 나눔 */
 
 .nx-char.is-main,.nx-empty.is-main{
@@ -20653,14 +20690,23 @@ html.nx .odd-owner-chip{
   gap:0.5rem
 }
 
+/* 두 줄의 높이를 옆 키나의 이름·숫자 줄과 맞추고, 키나는 남는 자리 가운데에 */
+
 .is-main .nx-facttext{
-  flex:1;
-  min-width:0
+  display:grid;
+  flex:none;
+  width:8rem;
+  grid-auto-rows:1.0625rem;
+  align-items:center
+}
+
+.is-main .nx-kina{
+  margin-left:auto;
+  margin-right:auto
 }
 
 .is-main .nx-kina.is-two{
-  flex:none;
-  width:10.625rem
+  grid-template-columns:5.25rem 5.25rem
 }
 
 .is-main .nx-factr{
@@ -22524,8 +22570,13 @@ html.nx #info-page .if-head{
 
   .is-main .nx-factl{
     flex-direction:column;
-    align-items:stretch;
+    align-items:flex-start;
     gap:0.25rem
+  }
+
+  .is-main .nx-kina{
+    margin-left:0;
+    margin-right:0
   }
 
   .is-main .nx-factr{
