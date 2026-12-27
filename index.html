@@ -10742,7 +10742,7 @@ const CARD_GROUPS = [
   ['캐릭터', [['power', '템·전투력'], ['pct', '완료율']]],
   ['오드', [['odd', '오드'], ['timer', '오드 여유 시간']]],
   ['숙제', [['sanct', '성역'], ['nm', '악몽']]],
-  ['재화', [['kina', '각인 키나'], ['unkina', '거래 가능 키나'], ['ap', '어비스 포인트']]],
+  ['재화', [['ap', '어비스 포인트'], ['kina', '각인 키나'], ['unkina', '거래 가능 키나']]],
 ];
 function _hiddenCardStore() {
   try { return JSON.parse(localStorage.getItem(CARD_STORE_KEY)) || {}; } catch (e) { return {}; }
@@ -10817,7 +10817,7 @@ function nxOwnerHead(owner) {
 }
 
 // 카드 아래쪽 : 설정에서 켠 항목만 모아 빈 줄 없이 채운다 (v2.11)
-//   부캐 카드는 왼쪽(오드 여유·키나·어비스 포인트)과 오른쪽(성역·악몽)을 한 줄씩 짝지음.
+//   부캐 카드는 왼쪽(오드 여유·어비스 포인트·키나)과 오른쪽(성역·악몽)을 한 줄씩 짝지음.
 //   휴식 캐릭은 내용만 비우고 자리는 남겨 옆 카드와 줄을 맞춤
 function nxFacts(c, v, main, on) {
   const rest = v.resting, both = on('kina') && on('unkina');
@@ -10842,7 +10842,7 @@ function nxFacts(c, v, main, on) {
   const right = [tiles, nm, status].filter(Boolean), rows = [];
   const firstWide = both && !timer && tiles;   // 성역 네 칸은 키나 두 칸 옆에 못 들어감
   if (firstWide && !ap) { rows.push([nm, right.shift()]); if (nm) right.shift(); }
-  (firstWide && ap ? [ap, kina] : [timer, kina, ap]).filter(Boolean).forEach(x => rows.push([x]));
+  [timer, ap, kina].filter(Boolean).forEach(x => rows.push([x]));
   const free = rows.filter(row => row.length === 1);
   [...free.filter(([l]) => !l.wide), ...free.filter(([l]) => l.wide)].forEach(row => row.push(right.shift()));
   right.forEach(x => rows.push([null, x]));
